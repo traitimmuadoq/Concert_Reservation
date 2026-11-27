@@ -9,15 +9,22 @@ Kiểm thử ngày 27/11/2026 với Flutter 3.50.1, Dart 3.14.0, JDK JetBrains 2
 | Chức năng và trải nghiệm (20%) | Chú thích, bộ lọc theo khu và trạng thái, thông báo rỗng, tìm mã, Reset có chuyển động, Bottom Sheet thu/mở bằng kéo, định vị và xóa mục. Test Android xác nhận lượt bấm làm đổi dữ liệu ở cả hai chiều và Reset giữ bộ lọc, lựa chọn. Xem 00:34–01:08. |
 | Kiến trúc và trạng thái (15%) | `data/`, `state/`, `ui/`. Sơ đồ, bộ lọc và danh sách lấy dữ liệu từ cùng controller. Xoay dọc/ngang trên Android giữa lúc đang zoom, lọc và có lựa chọn. Xem 01:08–01:23. |
 | Chất lượng mã và độ ổn định (10%) | `flutter analyze` sạch. 24 unit/widget test đạt. Integration test Android đạt cả lượt nhanh và lượt quay. Luồng vé xử lý lỗi lưu, chặn xác nhận trùng và kiểm tra khôi phục. |
-| Hồ sơ và quy trình (5%) | Video 111,53 giây. README có hướng dẫn chạy, kiến trúc, dữ liệu, công thức, hit-test, state, hiệu năng, link video và nhật ký AI. Commit có ý nghĩa và tập trung trong một ngày. Quyền mở hai đường dẫn của giảng viên còn cần xác nhận khi công bố. |
+| Hồ sơ và quy trình (5%) | Video 111,53 giây. README có hướng dẫn chạy, kiến trúc, dữ liệu, công thức, hit-test, state, hiệu năng, link video và nhật ký AI. Các commit triển khai tập trung trong một ngày. Repository công khai và liên kết tải video đã được kiểm tra không cần đăng nhập. |
 
 ## Kiểm tra bản bàn giao
 
-- Bản clone sạch đã lấy dependency rồi build bằng `flutter build apk --release --target-platform android-arm64`. Flutter tái tạo Gradle wrapper từ SDK. APK release arm64 được cài và khởi động trên máy ảo. Bản release cho bài thực hành dùng chữ ký debug để cài thử.
+- Bản clone trực tiếp từ GitHub đã vượt qua `flutter analyze`, 24 unit/widget test và build bằng `flutter build apk --release --target-platform android-arm64`. Flutter tái tạo Gradle wrapper từ SDK. APK release arm64 được cài và khởi động trên máy ảo. Bản release cho bài thực hành dùng chữ ký debug để cài thử.
+- Kiểm tra thêm trên chính APK release: chọn `VP-A01`, mở danh sách và thấy tổng 1.500.000 ₫, đóng hẳn tiến trình rồi mở lại để xác nhận bản nháp còn, sau đó xóa ghế và thấy bộ đếm về 0.
 - Bản web đã build bằng `flutter build web`. Bản Android đã được kiểm tra tương tác trực tiếp qua integration test. Chưa kiểm tra điện thoại thật hoặc TalkBack.
-- Video H.264, 1600 × 1000 ở 30 fps. Đã giải mã toàn bộ và xem khung tại từng nhóm thao tác, gồm hai vòng chạm, vùng chạm mép, tổng tiền, nút Reset, màn ngang và ví vé.
+- Video H.264, 1600 × 1000 ở 30 fps. Đã giải mã toàn bộ và xem khung tại từng nhóm thao tác, gồm hai vòng chạm, vùng chạm mép, tổng tiền, nút Reset, màn ngang và ví vé. Tệp tải từ GitHub khớp từng byte với bản đã kiểm tra.
 - Kịch bản Android dùng kho riêng, chạy các cử chỉ thật qua Flutter và khôi phục vé từ lưu trữ thiết bị. Khi quay, vòng chạm chỉ nằm trong lớp kiểm thử. Trình dựng đưa cảnh quay về 30 fps trước khi cắt để màn ngang đứng yên vẫn có hình.
 
 ## Phần sinh viên xác nhận
 
-Sinh viên chạy lại bài, kiểm tra hiểu phần chuyển tọa độ, chỉ mục ghế và đồng bộ trạng thái, rồi ghi các kiểm tra và điều chỉnh do mình thực hiện trong README. Giảng viên cần mở được link repository và link video bằng tài khoản có quyền phù hợp.
+Kiểm tra trên thiết bị của mình và ghi lại điều quan sát được trong nhật ký AI của README:
+
+1. Chụm hai ngón, kéo sơ đồ rồi chọn một ghế sát mép. Kiểm tra đúng mã ghế và giá xuất hiện trong danh sách.
+2. Lọc sang khu khác và bấm Reset. Kiểm tra góc nhìn về 1.0× trong khi vùng lọc và ghế đã chọn vẫn hiện trong phần tương ứng.
+3. Xoay ngang để thấy danh sách bên phải. Xóa ghế và quan sát cả danh sách lẫn sơ đồ cập nhật.
+
+Ghi thiết bị hoặc trình duyệt, kết quả thật, cùng phần mã đã tự kiểm tra hoặc điều chỉnh nếu có. Để giải thích kết quả chạm sau pan và zoom, đối chiếu công thức đổi tọa độ, chỉ mục lưới và quy tắc chọn ghế ở mục **Hit-testing** của README.
