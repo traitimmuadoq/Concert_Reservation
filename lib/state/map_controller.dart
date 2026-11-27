@@ -1,11 +1,17 @@
 import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
+
 import '../data/mock_venue.dart';
 import '../data/seat.dart';
 
 enum StatusFilter {
-  available('Còn trống'), booked('Đã đặt'), locked('Tạm khóa'), selected('Đang chọn');
+  available('Còn trống'),
+  booked('Đã đặt'),
+  locked('Tạm khóa'),
+  selected('Đang chọn');
+
   const StatusFilter(this.label);
   final String label;
 }
@@ -18,8 +24,12 @@ class MapController extends ChangeNotifier {
       _byId[seat.id] = seat;
       // Index every occupied cell, including a small hit-test tolerance.
       final bounds = seat.rect.inflate(hitTolerance);
-      for (var x = (bounds.left / cellSize).floor(); x <= (bounds.right / cellSize).floor(); x++) {
-        for (var y = (bounds.top / cellSize).floor(); y <= (bounds.bottom / cellSize).floor(); y++) {
+      for (var x = (bounds.left / cellSize).floor();
+          x <= (bounds.right / cellSize).floor();
+          x++) {
+        for (var y = (bounds.top / cellSize).floor();
+            y <= (bounds.bottom / cellSize).floor();
+            y++) {
           _grid.putIfAbsent((x, y), () => []).add(seat);
         }
       }
@@ -34,6 +44,7 @@ class MapController extends ChangeNotifier {
   final _selected = <String>{};
   final _zones = <SeatZone>{};
   final _statuses = <StatusFilter>{};
+
   /// Pan/zoom repaints only the canvas; it doesn't rebuild the seat list.
   final viewChanges = ChangeNotifier();
   Size _viewport = Size.zero;
@@ -46,7 +57,8 @@ class MapController extends ChangeNotifier {
   Set<String> get selectedIds => Set.unmodifiable(_selected);
   Set<SeatZone> get zones => Set.unmodifiable(_zones);
   Set<StatusFilter> get statuses => Set.unmodifiable(_statuses);
-  List<Seat> get selectedSeats => _selected.map((id) => _byId[id]!).toList(growable: false);
+  List<Seat> get selectedSeats =>
+      _selected.map((id) => _byId[id]!).toList(growable: false);
   int get total => _selected.fold(0, (sum, id) => sum + _byId[id]!.price);
   double get scale => _scale;
   double get minScale => _minScale;
@@ -60,17 +72,30 @@ class MapController extends ChangeNotifier {
 
   Offset screenToWorld(Offset screen) => (screen - _offset) / _scale;
   Offset worldToScreen(Offset world) => world * _scale + _offset;
-  Rect get visibleWorld => Rect.fromPoints(screenToWorld(Offset.zero), screenToWorld(_viewport.bottomRight(Offset.zero)));
-  Offset get defaultOffset => Offset((_viewport.width - MockVenue.size.width * _minScale) / 2,
-      (_viewport.height - MockVenue.size.height * _minScale) / 2);
+  Rect get visibleWorld => Rect.fromPoints(
+        screenToWorld(Offset.zero),
+        screenToWorld(_viewport.bottomRight(Offset.zero)),
+      );
+  Offset get defaultOffset => Offset(
+        (_viewport.width - MockVenue.size.width * _minScale) / 2,
+        (_viewport.height - MockVenue.size.height * _minScale) / 2,
+      );
 
   void configureViewport(Size size) {
     if (size == _viewport || size.isEmpty) return;
     final hadViewport = !_viewport.isEmpty;
-    final center = hadViewport ? screenToWorld(_viewport.center(Offset.zero)) : MockVenue.size.center(Offset.zero);
+    final center = hadViewport
+        ? screenToWorld(_viewport.center(Offset.zero))
+        : MockVenue.size.center(Offset.zero);
     final zoom = hadViewport ? relativeZoom : 1.0;
     _viewport = size;
-    _minScale = math.max(.01, math.min((size.width - 32) / MockVenue.size.width, (size.height - 32) / MockVenue.size.height));
+    _minScale = math.max(
+      .01,
+      math.min(
+        (size.width - 32) / MockVenue.size.width,
+        (size.height - 32) / MockVenue.size.height,
+      ),
+    );
     _scale = (_minScale * zoom).clamp(_minScale, maxScale);
     _offset = clampOffset(size.center(Offset.zero) - center * _scale, _scale);
     // Called during layout. The next paint already uses the new dimensions.
@@ -82,7 +107,11 @@ class MapController extends ChangeNotifier {
       if (extent <= view - 32) return (view - extent) / 2;
       return offset.clamp(view - 16 - extent, 16.0).toDouble();
     }
-    return Offset(axis(value.dx, _viewport.width, MockVenue.size.width), axis(value.dy, _viewport.height, MockVenue.size.height));
+
+    return Offset(
+      axis(value.dx, _viewport.width, MockVenue.size.width),
+      axis(value.dy, _viewport.height, MockVenue.size.height),
+    );
   }
 
   void setTransform(double scale, Offset offset) {
@@ -95,14 +124,19 @@ class MapController extends ChangeNotifier {
   }
 
   /// The initial world anchor stays underneath the moving gesture focal point.
-  void transformAround({required Offset worldAnchor, required Offset focalPoint, required double scale}) {
+  void transformAround({
+    required Offset worldAnchor,
+    required Offset focalPoint,
+    required double scale,
+  }) {
     final target = scale.clamp(minScale, maxScale).toDouble();
     setTransform(target, focalPoint - worldAnchor * target);
   }
 
   Seat? hitTest(Offset screen) {
     final world = screenToWorld(screen);
-    final candidates = _grid[((world.dx / cellSize).floor(), (world.dy / cellSize).floor())];
+    final candidates =
+        _grid[((world.dx / cellSize).floor(), (world.dy / cellSize).floor())];
     if (candidates == null) return null;
     // Prefer the real rectangle; only then use the nearest inflated rectangle.
     for (final seat in candidates) {
@@ -113,7 +147,10 @@ class MapController extends ChangeNotifier {
     for (final seat in candidates) {
       if (!seat.rect.inflate(hitTolerance).contains(world)) continue;
       final d = (seat.rect.center - world).distanceSquared;
-      if (d < distance) { distance = d; nearest = seat; }
+      if (d < distance) {
+        distance = d;
+        nearest = seat;
+      }
     }
     return nearest;
   }
@@ -124,7 +161,10 @@ class MapController extends ChangeNotifier {
     if (!matches(seat)) return TapResult.filtered;
     if (seat.status == SeatStatus.booked) return TapResult.booked;
     if (seat.status == SeatStatus.locked) return TapResult.locked;
-    if (_selected.contains(seat.id)) { remove(seat.id); return TapResult.removed; }
+    if (_selected.contains(seat.id)) {
+      remove(seat.id);
+      return TapResult.removed;
+    }
     _selected.add(seat.id);
     _focusedId = seat.id;
     notifyListeners();
@@ -146,19 +186,44 @@ class MapController extends ChangeNotifier {
     return _statuses.contains(current);
   }
 
-  void toggleZone(SeatZone zone) { _zones.contains(zone) ? _zones.remove(zone) : _zones.add(zone); notifyListeners(); }
-  void toggleStatus(StatusFilter status) { _statuses.contains(status) ? _statuses.remove(status) : _statuses.add(status); notifyListeners(); }
-  void clearFilters() { if (!hasFilters) return; _zones.clear(); _statuses.clear(); notifyListeners(); }
+  void toggleZone(SeatZone zone) {
+    _zones.contains(zone) ? _zones.remove(zone) : _zones.add(zone);
+    notifyListeners();
+  }
+
+  void toggleStatus(StatusFilter status) {
+    _statuses.contains(status)
+        ? _statuses.remove(status)
+        : _statuses.add(status);
+    notifyListeners();
+  }
+
+  void clearFilters() {
+    if (!hasFilters) return;
+    _zones.clear();
+    _statuses.clear();
+    notifyListeners();
+  }
 
   /// Return the destination so the UI can animate rather than teleport.
   ({double scale, Offset offset}) focusTarget(String id) {
     final seat = _byId[id]!;
     _focusedId = id;
     notifyListeners();
-    final targetScale = math.max(_scale, _minScale * 3).clamp(_minScale, maxScale).toDouble();
-    return (scale: targetScale, offset: clampOffset(_viewport.center(Offset.zero) - seat.rect.center * targetScale, targetScale));
+    final targetScale =
+        math.max(_scale, _minScale * 3).clamp(_minScale, maxScale).toDouble();
+    return (
+      scale: targetScale,
+      offset: clampOffset(
+        _viewport.center(Offset.zero) - seat.rect.center * targetScale,
+        targetScale,
+      ),
+    );
   }
 
   @override
-  void dispose() { viewChanges.dispose(); super.dispose(); }
+  void dispose() {
+    viewChanges.dispose();
+    super.dispose();
+  }
 }

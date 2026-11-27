@@ -1,6 +1,8 @@
 analyzer:
   exclude:
     - build/**
+    - android/**
+    - web/**
   errors:
     unused_import: error
     unused_local_variable: error

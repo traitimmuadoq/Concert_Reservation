@@ -1,4 +1,7 @@
+// Keep the public Material API compatible with Flutter versions before 3.47.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+
 import '../data/mock_venue.dart';
 import '../data/seat.dart';
 import '../state/map_controller.dart';
@@ -14,7 +17,12 @@ class VenuePainter extends CustomPainter {
       _dimFills[zone] = Paint()..color = color.withAlpha(40);
       _sectionFills[zone] = Paint()..color = color.withAlpha(12);
       _label(zone.label.toUpperCase(), 25, color, FontWeight.w800);
-      _label('${zone.label.toUpperCase()}  ·  ${money(zone.price)}', 22, color, FontWeight.w700);
+      _label(
+        '${zone.label.toUpperCase()}  ·  ${money(zone.price)}',
+        22,
+        color,
+        FontWeight.w700,
+      );
     }
     _label('SÂN KHẤU', 28, Colors.white, FontWeight.w800);
     _label('THE NIGHT WE SHINE', 14, const Color(0xFFCDC7EC), FontWeight.w500);
@@ -22,11 +30,19 @@ class VenuePainter extends CustomPainter {
     for (final seat in controller.seats) {
       _label(seat.col.toString(), 12, Colors.white, FontWeight.w700);
       final center = seat.rect.center;
-      _checks[seat.id] = Path()..moveTo(center.dx - 7, center.dy)..lineTo(center.dx - 2, center.dy + 5)..lineTo(center.dx + 8, center.dy - 6);
+      _checks[seat.id] = Path()
+        ..moveTo(center.dx - 7, center.dy)
+        ..lineTo(center.dx - 2, center.dy + 5)
+        ..lineTo(center.dx + 8, center.dy - 6);
       _crosses[seat.id] = Path()
-        ..moveTo(center.dx - 5, center.dy - 5)..lineTo(center.dx + 5, center.dy + 5)
-        ..moveTo(center.dx + 5, center.dy - 5)..lineTo(center.dx - 5, center.dy + 5);
-      _rowShapes[seat.id] = RRect.fromRectAndRadius(Rect.fromLTWH(seat.rect.left + 3, seat.rect.bottom - 4, 24, 2), const Radius.circular(1));
+        ..moveTo(center.dx - 5, center.dy - 5)
+        ..lineTo(center.dx + 5, center.dy + 5)
+        ..moveTo(center.dx + 5, center.dy - 5)
+        ..lineTo(center.dx - 5, center.dy + 5);
+      _rowShapes[seat.id] = RRect.fromRectAndRadius(
+        Rect.fromLTWH(seat.rect.left + 3, seat.rect.bottom - 4, 24, 2),
+        const Radius.circular(1),
+      );
     }
   }
 
@@ -45,25 +61,56 @@ class VenuePainter extends CustomPainter {
   final _lockedDim = Paint()..color = AppColors.locked.withAlpha(50);
   final _selected = Paint()..color = AppColors.selected;
   final _selectedDim = Paint()..color = AppColors.selected.withAlpha(70);
-  final _whiteLine = Paint()..color = Colors.white..strokeWidth = 2.5..strokeCap = StrokeCap.round..style = PaintingStyle.stroke;
-  final _lockLine = Paint()..color = const Color(0xFF8B8C9E)..strokeWidth = 2..strokeCap = StrokeCap.round..style = PaintingStyle.stroke;
+  final _whiteLine = Paint()
+    ..color = Colors.white
+    ..strokeWidth = 2.5
+    ..strokeCap = StrokeCap.round
+    ..style = PaintingStyle.stroke;
+  final _lockLine = Paint()
+    ..color = const Color(0xFF8B8C9E)
+    ..strokeWidth = 2
+    ..strokeCap = StrokeCap.round
+    ..style = PaintingStyle.stroke;
   final _detail = Paint()..color = Colors.white.withAlpha(150);
-  final _outline = Paint()..color = AppColors.primary..strokeWidth = 3..style = PaintingStyle.stroke;
-  final _focus = Paint()..color = AppColors.primary.withAlpha(40)..style = PaintingStyle.fill;
-  final _border = Paint()..color = const Color(0xFFE6E6EF)..strokeWidth = 2..style = PaintingStyle.stroke;
-  static final _stageShape = RRect.fromRectAndRadius(MockVenue.stage, const Radius.circular(22));
-  static final _sectionShapes = {for (final s in MockVenue.sections) s.zone: RRect.fromRectAndRadius(s.bounds, const Radius.circular(24))};
+  final _outline = Paint()
+    ..color = AppColors.primary
+    ..strokeWidth = 3
+    ..style = PaintingStyle.stroke;
+  final _focus = Paint()
+    ..color = AppColors.primary.withAlpha(40)
+    ..style = PaintingStyle.fill;
+  final _border = Paint()
+    ..color = const Color(0xFFE6E6EF)
+    ..strokeWidth = 2
+    ..style = PaintingStyle.stroke;
+  static final _stageShape = RRect.fromRectAndRadius(
+    MockVenue.stage,
+    const Radius.circular(22),
+  );
+  static final _sectionShapes = {
+    for (final s in MockVenue.sections)
+      s.zone: RRect.fromRectAndRadius(s.bounds, const Radius.circular(24)),
+  };
 
   TextPainter _label(String text, double size, Color color, FontWeight weight) {
-    return _texts.putIfAbsent(text, () => TextPainter(
-      text: TextSpan(text: text, style: TextStyle(fontSize: size, color: color, fontWeight: weight)),
-      textDirection: TextDirection.ltr,
-    )..layout());
+    return _texts.putIfAbsent(
+      text,
+      () => TextPainter(
+        text: TextSpan(
+          text: text,
+          style: TextStyle(fontSize: size, color: color, fontWeight: weight),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout(),
+    );
   }
 
   void _centerText(Canvas canvas, String text, Offset center) {
     final painter = _texts[text]!;
-    painter.paint(canvas, center - Offset(painter.width / 2, painter.height / 2));
+    painter.paint(
+      canvas,
+      center - Offset(painter.width / 2, painter.height / 2),
+    );
   }
 
   @override
@@ -73,14 +120,27 @@ class VenuePainter extends CustomPainter {
     canvas.translate(controller.offset.dx, controller.offset.dy);
     canvas.scale(controller.scale);
     canvas.drawRRect(_stageShape, _stage);
-    _centerText(canvas, 'SÂN KHẤU', MockVenue.stage.center - const Offset(0, 10));
-    _centerText(canvas, 'THE NIGHT WE SHINE', MockVenue.stage.center + const Offset(0, 20));
+    _centerText(
+      canvas,
+      'SÂN KHẤU',
+      MockVenue.stage.center - const Offset(0, 10),
+    );
+    _centerText(
+      canvas,
+      'THE NIGHT WE SHINE',
+      MockVenue.stage.center + const Offset(0, 20),
+    );
     for (final section in MockVenue.sections) {
       final shape = _sectionShapes[section.zone]!;
       canvas.drawRRect(shape, _sectionFills[section.zone]!);
       canvas.drawRRect(shape, _border);
-      final text = '${section.zone.label.toUpperCase()}  ·  ${money(section.zone.price)}';
-      _centerText(canvas, text, Offset(section.bounds.center.dx, section.bounds.top + 27));
+      final text =
+          '${section.zone.label.toUpperCase()}  ·  ${money(section.zone.price)}';
+      _centerText(
+        canvas,
+        text,
+        Offset(section.bounds.center.dx, section.bounds.top + 27),
+      );
     }
     final visible = controller.visibleWorld.inflate(16);
     final selected = controller.selectedIds;
@@ -91,7 +151,8 @@ class VenuePainter extends CustomPainter {
       final paint = isSelected
           ? (matches ? _selected : _selectedDim)
           : switch (seat.status) {
-              SeatStatus.available => matches ? _fills[seat.zone]! : _dimFills[seat.zone]!,
+              SeatStatus.available =>
+                matches ? _fills[seat.zone]! : _dimFills[seat.zone]!,
               SeatStatus.booked => matches ? _booked : _bookedDim,
               SeatStatus.locked => matches ? _locked : _lockedDim,
             };
@@ -107,7 +168,11 @@ class VenuePainter extends CustomPainter {
       } else if (seat.status == SeatStatus.booked) {
         if (matches) canvas.drawCircle(seat.rect.center, 3, _detail);
       } else if (controller.scale >= .65 && matches) {
-        _centerText(canvas, seat.col.toString(), seat.rect.center - const Offset(0, 1));
+        _centerText(
+          canvas,
+          seat.col.toString(),
+          seat.rect.center - const Offset(0, 1),
+        );
       } else if (matches && seat.zone != SeatZone.standing) {
         canvas.drawRRect(_rowShapes[seat.id]!, _detail);
       }
@@ -117,9 +182,12 @@ class VenuePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant VenuePainter oldDelegate) => oldDelegate.controller != controller;
+  bool shouldRepaint(covariant VenuePainter oldDelegate) =>
+      oldDelegate.controller != controller;
 
   void disposeResources() {
-    for (final text in _texts.values) { text.dispose(); }
+    for (final text in _texts.values) {
+      text.dispose();
+    }
   }
 }

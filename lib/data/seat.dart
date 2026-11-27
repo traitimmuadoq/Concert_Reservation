@@ -28,8 +28,8 @@ class Seat {
     required this.col,
     required this.rect,
     required this.status,
-  }) : id = '${zone.code}-$row${col.toString().padLeft(2, '0')}',
-       shape = RRect.fromRectAndRadius(rect, const Radius.circular(7));
+  })  : id = '${zone.code}-$row${col.toString().padLeft(2, '0')}',
+        shape = RRect.fromRectAndRadius(rect, const Radius.circular(7));
 
   final String id;
   final SeatZone zone;

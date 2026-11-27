@@ -1,4 +1,5 @@
 import 'dart:ui';
+
 import 'seat.dart';
 
 class VenueSection {
@@ -37,19 +38,26 @@ class MockVenue {
           final status = index % 13 == 7
               ? SeatStatus.locked
               : index % 7 == 3 || index % 11 == 5
-              ? SeatStatus.booked
-              : SeatStatus.available;
+                  ? SeatStatus.booked
+                  : SeatStatus.available;
           final left = zone == SeatZone.standard ? 60.0 : 300.0;
           final aisle = col >= columns ~/ 2
               ? (zone == SeatZone.standard ? 80.0 : 40.0)
               : 0.0;
-          seats.add(Seat(
-            zone: zone,
-            row: String.fromCharCode(65 + row),
-            col: col + 1,
-            rect: Rect.fromLTWH(left + col * 48 + aisle, top + row * 42, 30, 28),
-            status: status,
-          ));
+          seats.add(
+            Seat(
+              zone: zone,
+              row: String.fromCharCode(65 + row),
+              col: col + 1,
+              rect: Rect.fromLTWH(
+                left + col * 48 + aisle,
+                top + row * 42,
+                30,
+                28,
+              ),
+              status: status,
+            ),
+          );
         }
       }
     }
