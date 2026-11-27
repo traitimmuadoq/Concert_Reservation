@@ -1,49 +1,23 @@
-# Nhật ký kiểm chứng
+# Đối chiếu đề và kết quả kiểm chứng
 
-Các mục dưới đây đang được cập nhật trong quá trình chạy kiểm tra. Chỉ đánh dấu đạt khi lệnh hoặc thao tác thực tế hoàn tất.
+Kiểm thử ngày 27/11/2026 với Flutter 3.50.1, Dart 3.14.0, JDK JetBrains 25 và Android Emulator 37.2 ở 720 × 1280. Các mốc bên dưới trỏ vào [video minh họa](docs/demo/encore-demo.mp4).
 
-- [x] Dart format
-- [x] Flutter analyze — không có issue
-- [x] 12 unit tests: hình học, hit-test sau transform, pinch focal, clamp, selection/filter, xoay viewport
-- [x] 8 widget tests: chạm, kéo, filter, sheet, focus, reset và xoay màn hình
-- [x] Tạo và kiểm tra trực quan ảnh dọc, danh sách mở rộng và ngang bằng engine Flutter
-- [x] Android APK debug arm64 — build thành công, cài và mở được trên máy ảo
-- [x] Kiểm tra trực quan màn hình ban đầu trên Android 37.2, 720 × 1280
-- [x] Integration test toàn luồng trên Android — 1 test đạt, gồm pinch hai ngón và xoay native qua lại
-- [x] Video minh họa thao tác thật — 106,68 giây, H.264, 720 × 1280; luồng quay đạt toàn bộ integration test
+| Tiêu chí chấm | Bằng chứng |
+| --- | --- |
+| Canvas, bố cục và hiệu năng (25%) | 200 vị trí trên một `CustomPainter` của sơ đồ, 3 khu với lối đi, nhãn, 4 trạng thái. Painter giữ tài nguyên hình học và chỉ vẽ ghế giao viewport. Xem 00:00–00:09. |
+| Tương tác và tọa độ (25%) | Test kiểm tra nghịch đảo tọa độ, 200 ghế qua 15 transform, điểm gần biên, clamp và tâm pinch. Test Android thao tác hai ngón rồi pan, chạm ngoài mép ghế 1,5 world unit và kiểm tra trúng đúng ghế. Xem 00:09–00:34. |
+| Chức năng và trải nghiệm (20%) | Chú thích, bộ lọc theo khu và trạng thái, thông báo rỗng, tìm mã, Reset có chuyển động, Bottom Sheet thu/mở bằng kéo, định vị và xóa mục. Test Android xác nhận lượt bấm làm đổi dữ liệu ở cả hai chiều và Reset giữ bộ lọc, lựa chọn. Xem 00:34–01:08. |
+| Kiến trúc và trạng thái (15%) | `data/`, `state/`, `ui/`. Sơ đồ, bộ lọc và danh sách lấy dữ liệu từ cùng controller. Xoay dọc/ngang trên Android giữa lúc đang zoom, lọc và có lựa chọn. Xem 01:08–01:23. |
+| Chất lượng mã và độ ổn định (10%) | `flutter analyze` sạch. 24 unit/widget test đạt. Integration test Android đạt cả lượt nhanh và lượt quay. Luồng vé xử lý lỗi lưu, chặn xác nhận trùng và kiểm tra khôi phục. |
+| Hồ sơ và quy trình (5%) | Video 111,53 giây. README có hướng dẫn chạy, kiến trúc, dữ liệu, công thức, hit-test, state, hiệu năng, link video và nhật ký AI. Commit có ý nghĩa và tập trung trong một ngày. Quyền mở hai đường dẫn của giảng viên còn cần xác nhận khi công bố. |
 
-## Tệp bàn giao
+## Kiểm tra bản bàn giao
 
-- APK debug Android arm64: `build/app/outputs/flutter-apk/app-debug.apk` (khởi động `lib/main.dart`, không tự chạy test).
-- Video: [encore-demo.mp4](docs/demo/encore-demo.mp4), khoảng 2,46 MB; đã kiểm tra metadata và khung hình cuối. Chế độ ngang hiển thị trọn trong khung video dọc với khoảng đen phía trên và dưới.
-- Ảnh native: `docs/screenshots/android-initial.png`, `android-portrait.png`, `android-landscape.png`.
-- 20 unit/widget test đạt; 1 integration test Android đạt cả chế độ chạy nhanh và chế độ quay demo; công cụ preview đạt.
-- `flutter analyze`: không có issue. `dart format --output=none --set-exit-if-changed lib test integration_test tool`: không có thay đổi.
+- Bản clone sạch đã lấy dependency rồi build bằng `flutter build apk --release --target-platform android-arm64`. Flutter tái tạo Gradle wrapper từ SDK. APK release arm64 được cài và khởi động trên máy ảo. Bản release cho bài thực hành dùng chữ ký debug để cài thử.
+- Bản web đã build bằng `flutter build web`. Bản Android đã được kiểm tra tương tác trực tiếp qua integration test. Chưa kiểm tra điện thoại thật hoặc TalkBack.
+- Video H.264, 1600 × 1000 ở 30 fps. Đã giải mã toàn bộ và xem khung tại từng nhóm thao tác, gồm hai vòng chạm, vùng chạm mép, tổng tiền, nút Reset, màn ngang và ví vé.
+- Kịch bản Android dùng kho riêng, chạy các cử chỉ thật qua Flutter và khôi phục vé từ lưu trữ thiết bị. Khi quay, vòng chạm chỉ nằm trong lớp kiểm thử. Trình dựng đưa cảnh quay về 30 fps trước khi cắt để màn ngang đứng yên vẫn có hình.
 
-Build đầu cần tải SDK/dependency; các lần build từ cache sau đó hoàn tất trong khoảng 6–9 giây trên môi trường này. APK build được, cài được và mở được trên máy ảo. Chưa kiểm thử trên điện thoại thật hoặc build iOS.
+## Phần sinh viên xác nhận
 
-## Môi trường
-
-Flutter SDK chính thức được tải để chạy kiểm tra vì máy chưa có `flutter`/`dart` trong PATH. Android SDK và máy ảo `Small_Phone` đã có sẵn.
-
-- Flutter 3.50.1 stable; Dart 3.14.0; JDK JetBrains 25.
-- SDK dùng trong phiên này: `/private/tmp/gk-mobile-flutter`. Thêm `bin` vào PATH để chạy lệnh, hoặc chọn đường dẫn SDK này trong Android Studio. Đây là thư mục tạm; nên cài SDK ở vị trí bền vững cho quá trình sử dụng lâu dài.
-
-## Lỗi và điều chỉnh
-
-- Giữ `ScrollController` của panel trong state và dispose đúng vòng đời thay vì tạo mới mỗi lần build.
-- Hủy animation reset/focus khi người dùng bắt đầu thao tác trực tiếp hoặc canvas đổi kích thước; đích animation cũ sử dụng tọa độ viewport cũ.
-- Định vị từ danh sách sẽ thu sheet để vị trí đang làm nổi không bị sheet che mất.
-- Test màn hình 320 px phát hiện hàng logo tràn 38 px: giới hạn logo bằng `Expanded` và `FittedBox`.
-- Preview phát hiện sheet khởi đầu mở dư: khởi tạo theo chiều cao thu gọn 104 px của viewport.
-- Khai báo rõ font và màu chip/nhãn canvas để chữ hiển thị nhất quán trong preview và ứng dụng.
-- Sửa kỳ vọng kiểm thử: ghế sát mép phải hiện trong viewport sau focus, không bắt buộc nằm đúng tâm khi clamp; so sánh tọa độ số thực bằng dung sai.
-- Flutter 3.50 cảnh báo deprecated cho API Material công khai. Giữ API này để tương thích Flutter trước 3.47; bỏ cảnh báo đúng tại import/bridge localization, không tắt cảnh báo toàn dự án.
-- Integration test trên Android phát hiện: chọn một mục sau khi cuộn danh sách rồi thu sheet giữ offset cũ, làm ẩn phần tóm tắt. Đưa scroll về đầu trước khi thu sheet và thêm kiểm tra hồi quy trong widget test.
-- Điều chỉnh kịch bản integration: cuộn thanh lọc tới nút “Xóa lọc” được dựng lazy trên màn hình hẹp; chờ hết Snackbar trước khi bấm vùng nó che; chờ sự kiện xoay native. Luồng chạy nhanh sau điều chỉnh đạt toàn bộ.
-
-## Việc sinh viên cần hoàn thiện
-
-- Xác minh trên điện thoại thật và xem lại video trước khi nộp.
-- Điền thông tin sinh viên, URL GitHub và URL video công khai theo yêu cầu giảng viên.
-- Tiếp tục các commit phản ánh quá trình kiểm tra/điều chỉnh thực tế; không tạo giả thời gian commit.
+Sinh viên chạy lại bài, kiểm tra hiểu phần chuyển tọa độ, chỉ mục ghế và đồng bộ trạng thái, rồi ghi các kiểm tra và điều chỉnh do mình thực hiện trong README. Giảng viên cần mở được link repository và link video bằng tài khoản có quyền phù hợp.

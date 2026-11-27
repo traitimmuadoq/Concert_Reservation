@@ -1,11 +1,26 @@
-# Kịch bản video minh họa (khoảng 2 phút)
+# Video minh họa
 
-1. **00:00–00:15:** Mở ứng dụng, giới thiệu 200 vị trí / ba khu. Mở Chú thích, chỉ trạng thái còn trống, đã đặt, khóa, đang chọn.
-2. **00:15–00:35:** Pinch hai ngón quanh một vị trí, pan ngang/dọc. Kéo tới biên để thấy clamp. Chọn vị trí sau khi đã pan/zoom.
-3. **00:35–00:50:** Chọn thêm vị trí, bỏ chọn một vị trí. Chạm vị trí đã đặt / khóa để thấy phản hồi và tổng tiền không đổi.
-4. **00:50–01:10:** Mở bộ lọc, chọn khu VIP. Kiểm tra ghế đã chọn ngoài VIP vẫn trong danh sách. Dùng lọc “Đang chọn” kết hợp khu không có lựa chọn để minh họa không có kết quả; xóa bộ lọc.
-5. **01:10–01:30:** Kéo sheet lên. Cuộn danh sách; chạm một mục để định vị trên canvas. Mở lại và xóa từng mục, quan sát cập nhật tức thời.
-6. **01:30–01:45:** Áp dụng bộ lọc, thay đổi zoom, bấm Reset View. Chỉ ra bộ lọc và lựa chọn vẫn được giữ lại.
-7. **01:45–02:00:** Xoay ngang để thấy panel bên phải; kiểm tra selection, filter và zoom. Xoay về dọc.
+Bản dựng dài **1 phút 52 giây**. Vòng xanh là tín hiệu từ các sự kiện chạm trên Flutter khi chạy kịch bản Android. Phần chữ bên cạnh giải thích thao tác, còn khung ngang cho thấy mặt bằng và danh sách cùng lúc.
 
-Video cần phản ánh thao tác thật. Không thay video bằng ảnh tĩnh hoặc thêm mô tả thao tác chưa thực hiện. Kiểm tra đường dẫn video và repository có thể truy cập trước khi nộp.
+[Mở video MP4](demo/encore-demo.mp4)
+
+| Mốc | Nội dung có thể đối chiếu |
+| --- | --- |
+| 00:00 | Toàn cảnh 200 vị trí, ba khu, sân khấu và lối vào |
+| 00:04 | Mở chú thích, đọc trạng thái |
+| 00:09 | Hai ngón phóng quanh tâm, theo dấu hai vòng xanh |
+| 00:14 | Một ngón kéo sơ đồ |
+| 00:18 | Chạm sát mép sau zoom và pan. Chọn, bỏ chọn, thử chạm chỗ đã đặt và tạm khóa |
+| 00:34 | Lọc sang khu khác, giữ các vị trí đã chọn |
+| 00:38 | Kéo mở danh sách, chạm mục để định vị, xóa mục và quan sát canvas. Thử lọc rỗng và xóa lọc |
+| 00:58 | Reset về 1.0× khi còn bộ lọc và một vị trí đã chọn |
+| 01:08 | Xoay ngang, tại 01:12 thấy danh sách bên phải. Về dọc ở 01:16 |
+| 01:23 | Tìm theo mã vị trí, kiểm tra lựa chọn và xác nhận vé mẫu |
+| 01:41 | Mở lại ứng dụng, kiểm tra vé mẫu vẫn có trong ví |
+
+Để quay lại bằng máy ảo Android 720 × 1280, chạy hai lệnh sau từ gốc repo. Có thể đặt `FLUTTER_BIN` và `DEMO_DEVICE` cho máy khác. Bước dựng dùng FFmpeg 8 với `drawtext` và `libx264`.
+
+```sh
+python3 tool/record_android_demo.py
+python3 tool/edit_android_demo.py
+```

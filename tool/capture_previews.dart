@@ -31,6 +31,17 @@ void main() {
             ..addFont(Future.value(ByteData.sublistView(bytes))))
           .load();
     }
+    final beVietnam = FontLoader('Be Vietnam Pro');
+    for (final weight in ['Regular', 'SemiBold', 'ExtraBold', 'Black']) {
+      final data =
+          File('assets/fonts/BeVietnamPro-$weight.ttf').readAsBytesSync();
+      beVietnam.addFont(Future.value(ByteData.sublistView(data)));
+    }
+    await beVietnam.load();
+    final plex = File('assets/fonts/IBMPlexMono-Medium.ttf').readAsBytesSync();
+    await (FontLoader('IBM Plex Mono')
+          ..addFont(Future.value(ByteData.sublistView(plex))))
+        .load();
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(412, 892);
     addTearDown(tester.view.resetDevicePixelRatio);

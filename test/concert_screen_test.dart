@@ -69,6 +69,35 @@ void main() {
     expect(seat.status, SeatStatus.available);
   });
 
+  testWidgets('an expanded sheet scrolls with the summary pinned',
+      (tester) async {
+    final map = await launch(tester, size: const Size(360, 640));
+    final seats = map.seats
+        .where((seat) => seat.status == SeatStatus.available)
+        .take(12)
+        .toList();
+    for (final seat in seats) {
+      expect(map.tap(map.worldToScreen(seat.rect.center)), TapResult.selected);
+    }
+    await tester.pumpAndSettle();
+
+    final summary = find.byKey(const Key('sheet-summary'));
+    await tester.tap(summary);
+    await tester.pumpAndSettle();
+    final scrollable = find.descendant(
+      of: find.byKey(const Key('bottom-sheet')),
+      matching: find.byType(Scrollable),
+    );
+    final removeLast = find.byKey(ValueKey('remove-${seats.last.id}'));
+    await tester.scrollUntilVisible(removeLast, 190, scrollable: scrollable);
+    await tester.pumpAndSettle();
+    expect(summary.hitTestable(), findsOneWidget);
+    await tester.tap(removeLast);
+    await tester.pumpAndSettle();
+    expect(map.selectedIds, isNot(contains(seats.last.id)));
+    expect(find.text('11 vị trí đã chọn'), findsOneWidget);
+  });
+
   testWidgets(
     'sheet item focuses a selected seat even outside current filters',
     (tester) async {
