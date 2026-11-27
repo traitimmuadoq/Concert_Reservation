@@ -2,9 +2,13 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import 'package:flutter/services.dart';
+
 import '../data/seat.dart';
 import '../state/map_controller.dart';
 import 'app_theme.dart';
+import 'booking_views.dart';
+import 'event_poster.dart';
 import 'filter_bar.dart';
 import 'legend.dart';
 import 'map_canvas.dart';
@@ -57,82 +61,85 @@ class _ConcertScreenState extends State<ConcertScreen>
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        body: SafeArea(
-          bottom: false,
-          child: LayoutBuilder(
-            builder: (context, bounds) {
-              final compact = bounds.maxHeight < 520;
-              final wide = bounds.maxWidth >= 720 ||
-                  (bounds.maxWidth > bounds.maxHeight &&
-                      bounds.maxWidth >= 600);
-              return AnimatedBuilder(
-                animation: _map,
-                builder: (context, _) => Column(
-                  children: [
-                    _header(context, compact),
-                    FilterBar(controller: _map),
-                    Expanded(
-                      child: wide
-                          ? Row(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    children: [
-                                      const Legend(),
-                                      Expanded(child: _canvas()),
-                                    ],
-                                  ),
-                                ),
-                                const VerticalDivider(width: 1),
-                                SizedBox(
-                                  width: bounds.maxWidth >= 1000 ? 350 : 300,
-                                  child: SeatBottomSheet(
-                                    key: const Key('side-panel'),
-                                    controller: _map,
-                                    onFocus: _focus,
-                                    sidePanel: true,
-                                  ),
-                                ),
-                              ],
-                            )
-                          : Column(
-                              children: [
-                                const Legend(),
-                                Expanded(
-                                  child: Stack(
-                                    children: [
-                                      Positioned.fill(
-                                        bottom: 104 +
-                                            MediaQuery.paddingOf(context)
-                                                .bottom,
-                                        child: _canvas(),
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: encoreSystemStyle,
+        child: Scaffold(
+          backgroundColor: AppColors.ink,
+          body: ColoredBox(
+            color: AppColors.background,
+            child: SafeArea(
+              child: LayoutBuilder(
+                builder: (context, bounds) {
+                  final compact = bounds.maxHeight < 555;
+                  final wide = bounds.maxWidth >= 720 ||
+                      (bounds.maxWidth > bounds.maxHeight &&
+                          bounds.maxWidth >= 600);
+                  return AnimatedBuilder(
+                    animation: _map,
+                    builder: (context, _) => Column(
+                      children: [
+                        EventPoster(
+                            compact: compact,
+                            tight: bounds.maxHeight < 675,
+                            onTickets: () => showTickets(context, _map)),
+                        FilterBar(controller: _map, onFocus: _focus),
+                        Expanded(
+                          child: wide
+                              ? Row(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        children: [
+                                          Legend(controller: _map),
+                                          Expanded(child: _canvas()),
+                                        ],
                                       ),
-                                      Positioned.fill(
-                                        child: Padding(
-                                          padding: EdgeInsets.only(
+                                    ),
+                                    const VerticalDivider(width: 1),
+                                    SizedBox(
+                                      width:
+                                          bounds.maxWidth >= 1000 ? 350 : 300,
+                                      child: SeatBottomSheet(
+                                        key: const Key('side-panel'),
+                                        controller: _map,
+                                        onFocus: _focus,
+                                        sidePanel: true,
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              : Column(
+                                  children: [
+                                    Legend(controller: _map),
+                                    Expanded(
+                                      child: Stack(
+                                        children: [
+                                          Positioned.fill(
                                             bottom:
-                                                MediaQuery.paddingOf(context)
-                                                    .bottom,
+                                                SeatBottomSheet.collapsedHeight,
+                                            child: _canvas(),
                                           ),
-                                          child: SeatBottomSheet(
-                                            key: const Key('bottom-sheet'),
-                                            controller: _map,
-                                            onFocus: _focus,
+                                          Positioned.fill(
+                                            child: SeatBottomSheet(
+                                              key: const Key('bottom-sheet'),
+                                              controller: _map,
+                                              onFocus: _focus,
+                                            ),
                                           ),
-                                        ),
+                                        ],
                                       ),
-                                    ],
-                                  ),
+                                    ),
+                                  ],
                                 ),
-                              ],
-                            ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-              );
-            },
+                  );
+                },
+              ),
+            ),
           ),
         ),
       );
@@ -141,92 +148,6 @@ class _ConcertScreenState extends State<ConcertScreen>
         controller: _map,
         onAnimate: _animateTo,
         onInteractionStart: _animation.stop,
-      );
-
-  Widget _header(BuildContext context, bool compact) => Padding(
-        padding:
-            EdgeInsets.fromLTRB(22, compact ? 10 : 20, 22, compact ? 4 : 10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 29,
-                  height: 29,
-                  decoration: BoxDecoration(
-                    color: AppColors.primary,
-                    borderRadius: BorderRadius.circular(9),
-                  ),
-                  child: const Icon(
-                    Icons.graphic_eq_rounded,
-                    size: 21,
-                    color: Colors.white,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                const Expanded(
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text('encore',
-                          style: TextStyle(
-                              fontSize: 24,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: -1.3)),
-                    ),
-                  ),
-                ),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFECE8FC),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: const Text(
-                    'LIVE CONCERT',
-                    style: TextStyle(
-                      fontSize: 9,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1.2,
-                      color: AppColors.primary,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            if (!compact) ...[
-              const SizedBox(height: 18),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Đêm rực rỡ',
-                      style: Theme.of(context).textTheme.headlineMedium,
-                    ),
-                  ),
-                  const Text(
-                    'CHỌN VỊ TRÍ',
-                    style: TextStyle(
-                      color: AppColors.primary,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                '12.12.2026  ·  18:30  /  Sân vận động Thống Nhất',
-                style: TextStyle(fontSize: 11, color: AppColors.muted),
-              ),
-            ],
-          ],
-        ),
       );
 
   @override

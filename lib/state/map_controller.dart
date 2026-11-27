@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
+import '../data/booking_store.dart';
 import '../data/mock_venue.dart';
 import '../data/seat.dart';
 
@@ -16,10 +18,15 @@ enum StatusFilter {
   final String label;
 }
 
-enum TapResult { selected, removed, booked, locked, filtered, empty }
+enum TapResult { selected, removed, booked, locked, filtered, empty, saving }
 
 class MapController extends ChangeNotifier {
-  MapController({List<Seat>? seats}) : seats = seats ?? MockVenue.generate() {
+  MapController({
+    List<Seat>? seats,
+    BookingStore? store,
+    BookingSnapshot saved = const BookingSnapshot(),
+  })  : seats = List.unmodifiable(seats ?? MockVenue.generate()),
+        _store = store {
     for (final seat in this.seats) {
       _byId[seat.id] = seat;
       // Index every occupied cell, including a small hit-test tolerance.
@@ -34,6 +41,16 @@ class MapController extends ChangeNotifier {
         }
       }
     }
+    for (final ticket in saved.tickets) {
+      _tickets.add(ticket);
+      _bookedHere.addAll(ticket.seatIds);
+    }
+    for (final id in saved.draft) {
+      final seat = _byId[id];
+      if (seat != null && statusOf(seat) == SeatStatus.available) {
+        _selected.add(id);
+      }
+    }
   }
 
   static const cellSize = 64.0;
@@ -42,6 +59,12 @@ class MapController extends ChangeNotifier {
   final _byId = <String, Seat>{};
   final _grid = <(int, int), List<Seat>>{};
   final _selected = <String>{};
+  final _bookedHere = <String>{};
+  final _tickets = <LocalTicket>[];
+  final BookingStore? _store;
+  Future<void> _writes = Future.value();
+  bool _saving = false;
+  bool _disposed = false;
   final _zones = <SeatZone>{};
   final _statuses = <StatusFilter>{};
 
@@ -56,6 +79,65 @@ class MapController extends ChangeNotifier {
   double sheetExtent = 0;
 
   Set<String> get selectedIds => Set.unmodifiable(_selected);
+  bool isSelected(Seat seat) => _selected.contains(seat.id);
+  bool get saving => _saving;
+  List<LocalTicket> get tickets => List.unmodifiable(_tickets);
+  SeatStatus statusOf(Seat seat) =>
+      _bookedHere.contains(seat.id) ? SeatStatus.booked : seat.status;
+
+  List<Seat> searchByCode(String query) {
+    String normalize(String value) =>
+        value.toUpperCase().replaceAll(RegExp('[^A-Z0-9]'), '');
+    final term = normalize(query);
+    if (term.isEmpty) return const [];
+    final matches = seats.where((seat) {
+      final code = normalize(seat.id);
+      return code.startsWith(term) ||
+          code.substring(seat.zone.code.length).startsWith(term);
+    }).toList();
+    matches.sort((a, b) {
+      final exactA = normalize(a.id) == term;
+      final exactB = normalize(b.id) == term;
+      if (exactA != exactB) return exactA ? -1 : 1;
+      return a.id.compareTo(b.id);
+    });
+    return matches;
+  }
+
+  Future<void> _write(BookingSnapshot snapshot) {
+    final store = _store;
+    if (store == null) return Future.value();
+    final result = _writes.then((_) => store.write(snapshot));
+    _writes = result.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    return result;
+  }
+
+  void _saveDraft() {
+    unawaited(
+        _write(BookingSnapshot(draft: _selected.toList(), tickets: tickets))
+            .then<void>((_) {}, onError: (Object _, StackTrace __) {}));
+  }
+
+  Future<LocalTicket?> confirmSelection() async {
+    if (_saving || _selected.isEmpty) return null;
+    _saving = true;
+    notifyListeners();
+    try {
+      final now = DateTime.now();
+      final nextNumber = (_tickets.length + 1).toString().padLeft(3, '0');
+      final ticket = LocalTicket('OUT-$nextNumber', now, _selected, total);
+      await _write(BookingSnapshot(tickets: [..._tickets, ticket]));
+      _tickets.add(ticket);
+      _bookedHere.addAll(ticket.seatIds);
+      _selected.clear();
+      _focusedId = null;
+      return ticket;
+    } finally {
+      _saving = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
   Set<SeatZone> get zones => Set.unmodifiable(_zones);
   Set<StatusFilter> get statuses => Set.unmodifiable(_statuses);
   List<Seat> get selectedSeats =>
@@ -160,21 +242,24 @@ class MapController extends ChangeNotifier {
     final seat = hitTest(screen);
     if (seat == null) return TapResult.empty;
     if (!matches(seat)) return TapResult.filtered;
-    if (seat.status == SeatStatus.booked) return TapResult.booked;
-    if (seat.status == SeatStatus.locked) return TapResult.locked;
+    if (statusOf(seat) == SeatStatus.booked) return TapResult.booked;
+    if (statusOf(seat) == SeatStatus.locked) return TapResult.locked;
+    if (_saving) return TapResult.saving;
     if (_selected.contains(seat.id)) {
       remove(seat.id);
       return TapResult.removed;
     }
     _selected.add(seat.id);
     _focusedId = seat.id;
+    _saveDraft();
     notifyListeners();
     return TapResult.selected;
   }
 
   void remove(String id) {
-    if (!_selected.remove(id)) return;
+    if (_saving || !_selected.remove(id)) return;
     if (_focusedId == id) _focusedId = null;
+    _saveDraft();
     notifyListeners();
   }
 
@@ -183,7 +268,7 @@ class MapController extends ChangeNotifier {
     if (_statuses.isEmpty) return true;
     final current = _selected.contains(seat.id)
         ? StatusFilter.selected
-        : StatusFilter.values[seat.status.index];
+        : StatusFilter.values[statusOf(seat).index];
     return _statuses.contains(current);
   }
 
@@ -224,6 +309,7 @@ class MapController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     viewChanges.dispose();
     super.dispose();
   }

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../data/seat.dart';
 import '../state/map_controller.dart';
 import 'app_theme.dart';
+import 'booking_views.dart';
 
 class SeatBottomSheet extends StatefulWidget {
   const SeatBottomSheet({
@@ -13,6 +14,7 @@ class SeatBottomSheet extends StatefulWidget {
     required this.onFocus,
     this.sidePanel = false,
   });
+  static const collapsedHeight = 78.0;
   final MapController controller;
   final void Function(Seat seat) onFocus;
   final bool sidePanel;
@@ -30,9 +32,11 @@ class _SeatBottomSheetState extends State<SeatBottomSheet> {
     if (widget.sidePanel) return _content(_panelScroll, sidePanel: true);
     return LayoutBuilder(
       builder: (context, constraints) {
-        final min = (104 / constraints.maxHeight).clamp(.10, .45).toDouble();
+        final min = (SeatBottomSheet.collapsedHeight / constraints.maxHeight)
+            .clamp(.0, .58)
+            .toDouble();
         _minimum = min;
-        final max = .64;
+        const max = .61;
         final initial =
             widget.controller.sheetExtent.clamp(min, max).toDouble();
         return NotificationListener<DraggableScrollableNotification>(
@@ -51,6 +55,7 @@ class _SeatBottomSheetState extends State<SeatBottomSheet> {
               scroll,
               onToggle: () {
                 final target = _sheet.size > min + .05 ? min : max;
+                if (target == min && scroll.hasClients) scroll.jumpTo(0);
                 _sheet.animateTo(
                   target,
                   duration: const Duration(milliseconds: 280),
@@ -72,146 +77,80 @@ class _SeatBottomSheetState extends State<SeatBottomSheet> {
     final c = widget.controller;
     final seats = c.selectedSeats;
     return Material(
-      color: Colors.white,
-      elevation: sidePanel ? 0 : 10,
-      shadowColor: Colors.black12,
-      borderRadius: sidePanel
-          ? BorderRadius.zero
-          : const BorderRadius.vertical(top: Radius.circular(26)),
-      clipBehavior: Clip.antiAlias,
+      color: AppColors.paper,
+      clipBehavior: Clip.hardEdge,
       child: CustomScrollView(
         controller: scroll,
         slivers: [
-          SliverToBoxAdapter(
-            child: Column(
-              children: [
-                if (!sidePanel)
-                  Center(
-                    child: Container(
-                      width: 36,
-                      height: 4,
-                      margin: const EdgeInsets.only(top: 10, bottom: 4),
-                      decoration: BoxDecoration(
-                        color: AppColors.line,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-                InkWell(
-                  key: const Key('sheet-summary'),
-                  onTap: onToggle,
+          PinnedHeaderSliver(
+            child: Material(
+              color: AppColors.ink,
+              child: InkWell(
+                key: const Key('sheet-summary'),
+                onTap: onToggle,
+                child: SizedBox(
+                  height: SeatBottomSheet.collapsedHeight,
                   child: Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      20,
-                      sidePanel ? 24 : 10,
-                      16,
-                      14,
-                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 15),
                     child: Row(
                       children: [
-                        Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF0ECFF),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: const Icon(
-                            Icons.confirmation_number_outlined,
-                            color: AppColors.primary,
-                            size: 21,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
                         Expanded(
                           child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
+                              Text('VỊ TRÍ CỦA BẠN',
+                                  style: monoStyle.copyWith(
+                                      color: AppColors.primary)),
+                              const SizedBox(height: 5),
                               Text(
                                 '${seats.length} vị trí đã chọn',
                                 key: const Key('selection-count'),
-                                style: Theme.of(context).textTheme.titleMedium,
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                seats.isEmpty
-                                    ? 'Một đêm đáng nhớ đang chờ bạn'
-                                    : 'Chạm một vị trí để xem trên sơ đồ',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
-                                  fontSize: 11,
-                                  color: AppColors.muted,
-                                ),
+                                    color: AppColors.paper,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600),
                               ),
                             ],
                           ),
                         ),
                         const SizedBox(width: 8),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            const Text(
-                              'Tạm tính',
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: AppColors.muted,
-                              ),
-                            ),
-                            Text(
+                        Flexible(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerRight,
+                            child: Text(
                               money(c.total),
                               key: const Key('selection-total'),
-                              style: const TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w800,
-                                color: AppColors.primary,
-                              ),
-                            ),
-                          ],
-                        ),
-                        if (!sidePanel)
-                          const Padding(
-                            padding: EdgeInsets.only(left: 4),
-                            child: Icon(
-                              Icons.unfold_more_rounded,
-                              size: 18,
-                              color: AppColors.muted,
+                              style: monoStyle.copyWith(
+                                  fontSize: 18, color: AppColors.paper),
                             ),
                           ),
+                        ),
+                        if (!sidePanel) ...[
+                          const SizedBox(width: 9),
+                          const Icon(Icons.unfold_more,
+                              size: 20, color: AppColors.primary),
+                        ],
                       ],
                     ),
                   ),
                 ),
-                const Divider(height: 1),
-              ],
+              ),
             ),
+          ),
+          const SliverToBoxAdapter(
+            child: SizedBox(
+                height: 12, child: CustomPaint(painter: TicketPerforation())),
           ),
           if (seats.isEmpty)
             const SliverToBoxAdapter(
               child: Padding(
-                padding: EdgeInsets.all(28),
-                child: Column(
-                  children: [
-                    Icon(
-                      Icons.event_seat_outlined,
-                      size: 38,
-                      color: AppColors.booked,
-                    ),
-                    SizedBox(height: 12),
-                    Text(
-                      'Chọn góc nhìn yêu thích',
-                      style: TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    SizedBox(height: 6),
-                    Text(
-                      'Chạm vào vị trí còn trống trên sơ đồ.\nCác vị trí bạn chọn sẽ xuất hiện tại đây.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppColors.muted,
-                        height: 1.6,
-                      ),
-                    ),
-                  ],
-                ),
+                padding: EdgeInsets.all(16),
+                child: Text(
+                    'Chạm một vị trí còn trống trên sơ đồ để thêm vào đây.'),
               ),
             ),
           SliverList(
@@ -230,7 +169,6 @@ class _SeatBottomSheetState extends State<SeatBottomSheet> {
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: AppColors.zone(seat.zone).withAlpha(22),
-                    borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
                     seat.row,
@@ -249,9 +187,9 @@ class _SeatBottomSheetState extends State<SeatBottomSheet> {
                 ),
                 subtitle: Text(
                   '${seat.zone.label} · ${money(seat.price)}${visible ? '' : '\nNgoài bộ lọc hiện tại'}',
-                  style: TextStyle(
+                  style: const TextStyle(
                     fontSize: 11,
-                    color: visible ? AppColors.muted : AppColors.primary,
+                    color: AppColors.muted,
                   ),
                 ),
                 isThreeLine: !visible,
@@ -278,12 +216,14 @@ class _SeatBottomSheetState extends State<SeatBottomSheet> {
             }, childCount: seats.length),
           ),
           if (seats.isNotEmpty)
-            const SliverToBoxAdapter(
+            SliverToBoxAdapter(
               child: Padding(
-                padding: EdgeInsets.fromLTRB(20, 10, 20, 24),
-                child: Text(
-                  'Dữ liệu mô phỏng · Chưa phát sinh đặt vé hoặc thanh toán.',
-                  style: TextStyle(fontSize: 11, color: AppColors.muted),
+                padding: const EdgeInsets.fromLTRB(15, 7, 15, 17),
+                child: FilledButton.icon(
+                  key: const Key('review-booking'),
+                  onPressed: c.saving ? null : () => reviewBooking(context, c),
+                  label: Text(c.saving ? 'Đang lưu' : 'Kiểm tra vé mẫu'),
+                  icon: const Icon(Icons.arrow_forward, size: 17),
                 ),
               ),
             ),

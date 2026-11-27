@@ -1,4 +1,3 @@
-// Keep the public Material API compatible with Flutter versions before 3.47.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
@@ -7,114 +6,103 @@ import '../data/seat.dart';
 import '../state/map_controller.dart';
 import 'app_theme.dart';
 
-/// One painter for the entire venue; geometry, paints and text are cached.
+/// One interactive drawing surface for the stage, circulation, and seats.
 class VenuePainter extends CustomPainter {
   VenuePainter(this.controller)
       : super(repaint: Listenable.merge([controller, controller.viewChanges])) {
-    for (final zone in SeatZone.values) {
+    for (final section in MockVenue.sections) {
+      final zone = section.zone;
       final color = AppColors.zone(zone);
       _fills[zone] = Paint()..color = color;
-      _dimFills[zone] = Paint()..color = color.withAlpha(40);
-      _sectionFills[zone] = Paint()..color = color.withAlpha(12);
-      _label(zone.label.toUpperCase(), 25, color, FontWeight.w800);
-      _label(
-        '${zone.label.toUpperCase()}  ·  ${money(zone.price)}',
-        22,
-        color,
-        FontWeight.w700,
+      _dim[zone] = Paint()..color = color.withAlpha(46);
+      _sectionPapers[zone] = Paint()
+        ..color = Color.alphaBlend(color.withAlpha(18), AppColors.paper);
+      _label(zone.label.toUpperCase(), 29, color, bold: true);
+      _label(money(zone.price), 23, AppColors.ink);
+    }
+    _label('SÂN KHẤU', 34, AppColors.paper, bold: true);
+    _label('LỐI VÀO', 21, AppColors.muted);
+    for (final seat in controller.seats) {
+      _label(seat.col.toString(), 13, AppColors.paper);
+      _label('row-${seat.row}', 15, AppColors.muted, text: seat.row);
+      final center = seat.rect.center;
+      _marks[seat.id] = (
+        check: Path()
+          ..moveTo(center.dx - 8, center.dy)
+          ..lineTo(center.dx - 2, center.dy + 6)
+          ..lineTo(center.dx + 8, center.dy - 6),
+        cross: Path()
+          ..moveTo(center.dx - 5, center.dy - 5)
+          ..lineTo(center.dx + 5, center.dy + 5)
+          ..moveTo(center.dx + 5, center.dy - 5)
+          ..lineTo(center.dx - 5, center.dy + 5),
       );
     }
-    _label('SÂN KHẤU', 28, Colors.white, FontWeight.w800);
-    _label('THE NIGHT WE SHINE', 14, const Color(0xFFCDC7EC), FontWeight.w500);
-    _label('LỐI VÀO', 15, AppColors.muted, FontWeight.w600);
-    for (final seat in controller.seats) {
-      _label(seat.col.toString(), 12, Colors.white, FontWeight.w700);
-      final center = seat.rect.center;
-      _checks[seat.id] = Path()
-        ..moveTo(center.dx - 7, center.dy)
-        ..lineTo(center.dx - 2, center.dy + 5)
-        ..lineTo(center.dx + 8, center.dy - 6);
-      _crosses[seat.id] = Path()
-        ..moveTo(center.dx - 5, center.dy - 5)
-        ..lineTo(center.dx + 5, center.dy + 5)
-        ..moveTo(center.dx + 5, center.dy - 5)
-        ..lineTo(center.dx - 5, center.dy + 5);
-      _rowShapes[seat.id] = RRect.fromRectAndRadius(
-        Rect.fromLTWH(seat.rect.left + 3, seat.rect.bottom - 4, 24, 2),
-        const Radius.circular(1),
-      );
+    for (double y = 105; y < 851; y += 15) {
+      _aisle.moveTo(553, y);
+      _aisle.lineTo(553, y + 6);
+    }
+    for (double i = 0; i < 7; i++) {
+      _stageMark.moveTo(287 + i * 11, 65);
+      _stageMark.lineTo(306 + i * 11, 28);
+      _stageMark.moveTo(768 + i * 11, 65);
+      _stageMark.lineTo(787 + i * 11, 28);
     }
   }
 
   final MapController controller;
   final _fills = <SeatZone, Paint>{};
-  final _dimFills = <SeatZone, Paint>{};
-  final _sectionFills = <SeatZone, Paint>{};
+  final _dim = <SeatZone, Paint>{};
+  final _sectionPapers = <SeatZone, Paint>{};
   final _texts = <String, TextPainter>{};
-  final _checks = <String, Path>{};
-  final _crosses = <String, Path>{};
-  final _rowShapes = <String, RRect>{};
-  final _stage = Paint()..color = AppColors.ink;
+  final _marks = <String, ({Path check, Path cross})>{};
+  final _aisle = Path();
+  final _stageMark = Path();
+  final _ink = Paint()..color = AppColors.ink;
+  final _lime = Paint()..color = AppColors.primary;
+  final _selectedDim = Paint()..color = const Color(0xFFDEE4BA);
   final _booked = Paint()..color = AppColors.booked;
-  final _bookedDim = Paint()..color = AppColors.booked.withAlpha(45);
   final _locked = Paint()..color = AppColors.locked;
-  final _lockedDim = Paint()..color = AppColors.locked.withAlpha(50);
-  final _selected = Paint()..color = AppColors.selected;
-  final _selectedDim = Paint()..color = AppColors.selected.withAlpha(70);
-  final _whiteLine = Paint()
-    ..color = Colors.white
-    ..strokeWidth = 2.5
-    ..strokeCap = StrokeCap.round
+  final _inactive = Paint()..color = const Color(0xFFE9E4D8);
+  final _rule = Paint()
+    ..color = const Color(0xFFABA493)
+    ..strokeWidth = 1.7
     ..style = PaintingStyle.stroke;
-  final _lockLine = Paint()
-    ..color = const Color(0xFF8B8C9E)
-    ..strokeWidth = 2
-    ..strokeCap = StrokeCap.round
-    ..style = PaintingStyle.stroke;
-  final _detail = Paint()..color = Colors.white.withAlpha(150);
-  final _outline = Paint()
+  final _signal = Paint()
     ..color = AppColors.primary
     ..strokeWidth = 3
     ..style = PaintingStyle.stroke;
-  final _focus = Paint()
-    ..color = AppColors.primary.withAlpha(40)
-    ..style = PaintingStyle.fill;
-  final _border = Paint()
-    ..color = const Color(0xFFE6E6EF)
-    ..strokeWidth = 2
+  final _mark = Paint()
+    ..color = AppColors.ink
+    ..strokeWidth = 2.8
+    ..strokeCap = StrokeCap.round
     ..style = PaintingStyle.stroke;
-  static final _stageShape = RRect.fromRectAndRadius(
-    MockVenue.stage,
-    const Radius.circular(22),
-  );
-  static final _sectionShapes = {
-    for (final s in MockVenue.sections)
-      s.zone: RRect.fromRectAndRadius(s.bounds, const Radius.circular(24)),
-  };
+  final _focus = Paint()
+    ..color = AppColors.ink
+    ..strokeWidth = 3.2
+    ..style = PaintingStyle.stroke;
 
-  TextPainter _label(String text, double size, Color color, FontWeight weight) {
-    return _texts.putIfAbsent(
-      text,
-      () => TextPainter(
-        text: TextSpan(
-          text: text,
-          style: TextStyle(
-              fontSize: size,
-              color: color,
-              fontWeight: weight,
-              fontFamily: 'Roboto'),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout(),
-    );
+  void _label(String key, double size, Color color,
+      {bool bold = false, String? text}) {
+    _texts.putIfAbsent(
+        key,
+        () => TextPainter(
+              text: TextSpan(
+                text: text ?? key,
+                style: monoStyle.copyWith(
+                  fontFamily: bold ? 'Be Vietnam Pro' : monoStyle.fontFamily,
+                  fontWeight: bold ? FontWeight.w800 : FontWeight.w500,
+                  fontSize: size,
+                  color: color,
+                ),
+              ),
+              textDirection: TextDirection.ltr,
+            )..layout());
   }
 
-  void _centerText(Canvas canvas, String text, Offset center) {
-    final painter = _texts[text]!;
-    painter.paint(
-      canvas,
-      center - Offset(painter.width / 2, painter.height / 2),
-    );
+  void _text(Canvas canvas, String key, Offset center, {double align = .5}) {
+    final text = _texts[key]!;
+    text.paint(canvas, center - Offset(text.width * align, text.height / 2));
   }
 
   @override
@@ -123,65 +111,58 @@ class VenuePainter extends CustomPainter {
     canvas.clipRect(Offset.zero & size);
     canvas.translate(controller.offset.dx, controller.offset.dy);
     canvas.scale(controller.scale);
-    canvas.drawRRect(_stageShape, _stage);
-    _centerText(
-      canvas,
-      'SÂN KHẤU',
-      MockVenue.stage.center - const Offset(0, 10),
-    );
-    _centerText(
-      canvas,
-      'THE NIGHT WE SHINE',
-      MockVenue.stage.center + const Offset(0, 20),
-    );
+    canvas.drawRect(MockVenue.stage, _ink);
+    canvas.drawPath(_stageMark, _signal);
+    _text(canvas, 'SÂN KHẤU', MockVenue.stage.center);
     for (final section in MockVenue.sections) {
-      final shape = _sectionShapes[section.zone]!;
-      canvas.drawRRect(shape, _sectionFills[section.zone]!);
-      canvas.drawRRect(shape, _border);
-      final text =
-          '${section.zone.label.toUpperCase()}  ·  ${money(section.zone.price)}';
-      _centerText(
-        canvas,
-        text,
-        Offset(section.bounds.center.dx, section.bounds.top + 27),
-      );
+      final b = section.bounds;
+      canvas.drawRect(b, _sectionPapers[section.zone]!);
+      canvas.drawRect(b, _rule);
+      canvas.drawLine(
+          Offset(b.left, b.top + 39), Offset(b.right, b.top + 39), _rule);
+      _text(canvas, section.zone.label.toUpperCase(),
+          Offset(b.left + 16, b.top + 20),
+          align: 0);
+      _text(canvas, money(section.zone.price), Offset(b.right - 16, b.top + 20),
+          align: 1);
     }
+    canvas.drawPath(_aisle, _rule);
+    _text(canvas, 'LỐI VÀO', const Offset(553, 872));
+
     final visible = controller.visibleWorld.inflate(16);
-    final selected = controller.selectedIds;
     for (final seat in controller.seats) {
       if (!seat.rect.overlaps(visible)) continue;
       final matches = controller.matches(seat);
-      final isSelected = selected.contains(seat.id);
-      final paint = isSelected
-          ? (matches ? _selected : _selectedDim)
-          : switch (seat.status) {
+      final selected = controller.isSelected(seat);
+      final status = controller.statusOf(seat);
+      final paint = selected
+          ? (matches ? _lime : _selectedDim)
+          : switch (status) {
               SeatStatus.available =>
-                matches ? _fills[seat.zone]! : _dimFills[seat.zone]!,
-              SeatStatus.booked => matches ? _booked : _bookedDim,
-              SeatStatus.locked => matches ? _locked : _lockedDim,
+                matches ? _fills[seat.zone]! : _dim[seat.zone]!,
+              SeatStatus.booked => matches ? _booked : _inactive,
+              SeatStatus.locked => matches ? _locked : _inactive,
             };
-      if (controller.focusedId == seat.id) {
-        canvas.drawCircle(seat.rect.center, 27, _focus);
-      }
+      final center = seat.rect.center;
       canvas.drawRRect(seat.shape, paint);
-      if (isSelected) {
-        canvas.drawRRect(seat.shape, _outline);
-        canvas.drawPath(_checks[seat.id]!, _whiteLine);
-      } else if (seat.status == SeatStatus.locked) {
-        if (matches) canvas.drawPath(_crosses[seat.id]!, _lockLine);
-      } else if (seat.status == SeatStatus.booked) {
-        if (matches) canvas.drawCircle(seat.rect.center, 3, _detail);
-      } else if (controller.scale >= .65 && matches) {
-        _centerText(
-          canvas,
-          seat.col.toString(),
-          seat.rect.center - const Offset(0, 1),
-        );
-      } else if (matches && seat.zone != SeatZone.standing) {
-        canvas.drawRRect(_rowShapes[seat.id]!, _detail);
+      if (selected || controller.focusedId == seat.id) {
+        canvas.drawRRect(
+            seat.shape.inflate(controller.focusedId == seat.id ? 4 : 0),
+            _focus);
+      }
+      if (selected) {
+        canvas.drawPath(_marks[seat.id]!.check, _mark);
+      } else if (matches && status == SeatStatus.locked) {
+        canvas.drawPath(_marks[seat.id]!.cross, _mark);
+      } else if (matches && status == SeatStatus.booked) {
+        canvas.drawCircle(center, 3.2, _ink);
+      } else if (matches && controller.scale >= .62) {
+        _text(canvas, seat.col.toString(), center);
+      }
+      if (controller.scale >= .42 && seat.col == 1) {
+        _text(canvas, 'row-${seat.row}', center.translate(-35, 0));
       }
     }
-    _centerText(canvas, 'LỐI VÀO', const Offset(560, 1090));
     canvas.restore();
   }
 
