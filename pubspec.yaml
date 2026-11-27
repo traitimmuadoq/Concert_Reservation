@@ -1,0 +1,16 @@
+name: encore_seat_map
+description: Sơ đồ concert tương tác với 200 vị trí vẽ bằng CustomPainter.
+publish_to: none
+version: 1.0.0+1
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+flutter:
+  uses-material-design: true
