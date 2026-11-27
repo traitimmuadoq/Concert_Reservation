@@ -21,6 +21,7 @@ class AppColors {
 }
 
 ThemeData buildTheme() => ThemeData(
+      fontFamily: 'Roboto',
       useMaterial3: true,
       scaffoldBackgroundColor: AppColors.background,
       colorScheme: ColorScheme.fromSeed(
@@ -57,6 +58,10 @@ ThemeData buildTheme() => ThemeData(
         side: const BorderSide(color: AppColors.line),
         selectedColor: const Color(0xFFEDE8FF),
         backgroundColor: Colors.white,
-        labelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+        labelStyle: const TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: AppColors.ink,
+            fontFamily: 'Roboto'),
       ),
     );

@@ -52,7 +52,8 @@ class MapController extends ChangeNotifier {
   double _minScale = 1;
   Offset _offset = Offset.zero;
   String? _focusedId;
-  double sheetExtent = .22;
+  // Zero means "use this viewport's collapsed height" on the first layout.
+  double sheetExtent = 0;
 
   Set<String> get selectedIds => Set.unmodifiable(_selected);
   Set<SeatZone> get zones => Set.unmodifiable(_zones);

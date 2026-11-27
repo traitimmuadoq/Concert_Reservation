@@ -26,7 +26,7 @@ class VenuePainter extends CustomPainter {
     }
     _label('SÂN KHẤU', 28, Colors.white, FontWeight.w800);
     _label('THE NIGHT WE SHINE', 14, const Color(0xFFCDC7EC), FontWeight.w500);
-    _label('LỐI VÀO  ↑', 15, AppColors.muted, FontWeight.w600);
+    _label('LỐI VÀO', 15, AppColors.muted, FontWeight.w600);
     for (final seat in controller.seats) {
       _label(seat.col.toString(), 12, Colors.white, FontWeight.w700);
       final center = seat.rect.center;
@@ -98,7 +98,11 @@ class VenuePainter extends CustomPainter {
       () => TextPainter(
         text: TextSpan(
           text: text,
-          style: TextStyle(fontSize: size, color: color, fontWeight: weight),
+          style: TextStyle(
+              fontSize: size,
+              color: color,
+              fontWeight: weight,
+              fontFamily: 'Roboto'),
         ),
         textDirection: TextDirection.ltr,
       )..layout(),
@@ -177,7 +181,7 @@ class VenuePainter extends CustomPainter {
         canvas.drawRRect(_rowShapes[seat.id]!, _detail);
       }
     }
-    _centerText(canvas, 'LỐI VÀO  ↑', const Offset(560, 1090));
+    _centerText(canvas, 'LỐI VÀO', const Offset(560, 1090));
     canvas.restore();
   }
 

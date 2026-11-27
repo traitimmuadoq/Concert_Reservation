@@ -1,35 +1,14 @@
 {
-    "name": "encore_seat_map",
-    "short_name": "encore_seat_map",
-    "start_url": ".",
-    "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
-    "orientation": "portrait-primary",
-    "prefer_related_applications": false,
-    "icons": [
-        {
-            "src": "icons/Icon-192.png",
-            "sizes": "192x192",
-            "type": "image/png"
-        },
-        {
-            "src": "icons/Icon-512.png",
-            "sizes": "512x512",
-            "type": "image/png"
-        },
-        {
-            "src": "icons/Icon-maskable-192.png",
-            "sizes": "192x192",
-            "type": "image/png",
-            "purpose": "maskable"
-        },
-        {
-            "src": "icons/Icon-maskable-512.png",
-            "sizes": "512x512",
-            "type": "image/png",
-            "purpose": "maskable"
-        }
-    ]
+  "name": "Encore · Sơ đồ concert",
+  "short_name": "Encore",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#f7f7fa",
+  "theme_color": "#6952d9",
+  "description": "Sơ đồ concert tương tác với 200 vị trí.",
+  "orientation": "any",
+  "prefer_related_applications": false,
+  "icons": [
+    {"src": "favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}
+  ]
 }

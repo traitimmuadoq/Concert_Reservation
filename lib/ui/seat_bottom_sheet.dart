@@ -30,7 +30,7 @@ class _SeatBottomSheetState extends State<SeatBottomSheet> {
     if (widget.sidePanel) return _content(_panelScroll, sidePanel: true);
     return LayoutBuilder(
       builder: (context, constraints) {
-        final min = (104 / constraints.maxHeight).clamp(.18, .45).toDouble();
+        final min = (104 / constraints.maxHeight).clamp(.10, .45).toDouble();
         _minimum = min;
         final max = .64;
         final initial =
