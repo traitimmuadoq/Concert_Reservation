@@ -7,6 +7,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:encore_seat_map/main.dart' as app;
 import 'package:encore_seat_map/data/seat.dart';
 import 'package:encore_seat_map/ui/venue_painter.dart';
+import 'package:encore_seat_map/ui/filter_bar.dart';
 
 /// Runs on an actual Android engine, also serving as a reproducible video demo.
 /// Enable the slower presentation pacing with --dart-define=DEMO_RECORDING=true.
@@ -18,8 +19,9 @@ void main() {
       (tester) async {
     Future<void> pause([int seconds = 3]) async {
       await tester.pumpAndSettle();
-      await Future<void>.delayed(
-          Duration(milliseconds: recording ? seconds * 1000 : 200));
+      await Future<void>.delayed(Duration(
+          milliseconds:
+              recording ? seconds * 1000 : (seconds >= 5 ? 900 : 200)));
       // Native orientation events can arrive after the platform call returns.
       await tester.pumpAndSettle();
     }
@@ -91,6 +93,11 @@ void main() {
       expect(map.selectedIds, hasLength(2));
     }
 
+    // SnackBars remain visible on a timer after their entrance animation has
+    // settled. Wait for the unavailable-seat message before tapping the sheet.
+    await Future<void>.delayed(const Duration(milliseconds: 2200));
+    await tester.pumpAndSettle();
+
     // Filter deliberately excludes the selected zone to exercise retained items.
     final selectedZone = available.first.zone;
     final otherZone = SeatZone.values.firstWhere((z) => z != selectedZone);
@@ -134,6 +141,10 @@ void main() {
     expect(find.byKey(const Key('bottom-sheet')), findsOneWidget);
     expect(map.selectedIds, ids);
     await press(find.byKey(const Key('reset-view')), 1);
+    // The horizontal list lazily builds this button on a narrow phone.
+    await tester.scrollUntilVisible(find.text('Xóa lọc'), 120,
+        scrollable: find.descendant(
+            of: find.byType(FilterBar), matching: find.byType(Scrollable)));
     await press(find.text('Xóa lọc'), 1);
     await press(find.byKey(const Key('sheet-summary')));
     debugPrint('ENCORE_DEMO_PORTRAIT');

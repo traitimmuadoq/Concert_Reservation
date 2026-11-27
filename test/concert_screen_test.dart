@@ -79,12 +79,16 @@ void main() {
       await tester.tap(find.byKey(const Key('sheet-summary')));
       await tester.pumpAndSettle();
       expect(find.textContaining('Ngoài bộ lọc hiện tại'), findsOneWidget);
+      await tester.ensureVisible(find.byKey(ValueKey('selected-${seat.id}')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(ValueKey('selected-${seat.id}')));
       await tester.pumpAndSettle();
       expect(c.focusedId, seat.id);
       expect(c.relativeZoom, closeTo(3, .001));
       expect(c.zones, {SeatZone.standard});
       expect(c.selectedIds, {seat.id});
+      expect(find.byKey(const Key('sheet-summary')), findsOneWidget);
+      expect(find.text('1 vị trí đã chọn'), findsOneWidget);
     },
   );
 

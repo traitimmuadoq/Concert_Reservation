@@ -257,6 +257,9 @@ class _SeatBottomSheetState extends State<SeatBottomSheet> {
                 isThreeLine: !visible,
                 onTap: () {
                   if (!sidePanel && _sheet.isAttached) {
+                    // Focusing after scrolling must restore the collapsed
+                    // summary, rather than leave a list item at the top.
+                    if (scroll.hasClients) scroll.jumpTo(0);
                     _sheet.animateTo(
                       _minimum,
                       duration: const Duration(milliseconds: 280),

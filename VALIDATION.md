@@ -7,9 +7,20 @@ Các mục dưới đây đang được cập nhật trong quá trình chạy ki
 - [x] 12 unit tests: hình học, hit-test sau transform, pinch focal, clamp, selection/filter, xoay viewport
 - [x] 8 widget tests: chạm, kéo, filter, sheet, focus, reset và xoay màn hình
 - [x] Tạo và kiểm tra trực quan ảnh dọc, danh sách mở rộng và ngang bằng engine Flutter
-- [ ] Android APK debug
-- [ ] Kiểm tra trực quan trên Android
-- [ ] Video minh họa thao tác thật
+- [x] Android APK debug arm64 — build thành công, cài và mở được trên máy ảo
+- [x] Kiểm tra trực quan màn hình ban đầu trên Android 37.2, 720 × 1280
+- [x] Integration test toàn luồng trên Android — 1 test đạt, gồm pinch hai ngón và xoay native qua lại
+- [x] Video minh họa thao tác thật — 106,68 giây, H.264, 720 × 1280; luồng quay đạt toàn bộ integration test
+
+## Tệp bàn giao
+
+- APK debug Android arm64: `build/app/outputs/flutter-apk/app-debug.apk` (khởi động `lib/main.dart`, không tự chạy test).
+- Video: [encore-demo.mp4](docs/demo/encore-demo.mp4), khoảng 2,46 MB; đã kiểm tra metadata và khung hình cuối. Chế độ ngang hiển thị trọn trong khung video dọc với khoảng đen phía trên và dưới.
+- Ảnh native: `docs/screenshots/android-initial.png`, `android-portrait.png`, `android-landscape.png`.
+- 20 unit/widget test đạt; 1 integration test Android đạt cả chế độ chạy nhanh và chế độ quay demo; công cụ preview đạt.
+- `flutter analyze`: không có issue. `dart format --output=none --set-exit-if-changed lib test integration_test tool`: không có thay đổi.
+
+Build đầu cần tải SDK/dependency; các lần build từ cache sau đó hoàn tất trong khoảng 6–9 giây trên môi trường này. APK build được, cài được và mở được trên máy ảo. Chưa kiểm thử trên điện thoại thật hoặc build iOS.
 
 ## Môi trường
 
@@ -28,6 +39,8 @@ Flutter SDK chính thức được tải để chạy kiểm tra vì máy chưa 
 - Khai báo rõ font và màu chip/nhãn canvas để chữ hiển thị nhất quán trong preview và ứng dụng.
 - Sửa kỳ vọng kiểm thử: ghế sát mép phải hiện trong viewport sau focus, không bắt buộc nằm đúng tâm khi clamp; so sánh tọa độ số thực bằng dung sai.
 - Flutter 3.50 cảnh báo deprecated cho API Material công khai. Giữ API này để tương thích Flutter trước 3.47; bỏ cảnh báo đúng tại import/bridge localization, không tắt cảnh báo toàn dự án.
+- Integration test trên Android phát hiện: chọn một mục sau khi cuộn danh sách rồi thu sheet giữ offset cũ, làm ẩn phần tóm tắt. Đưa scroll về đầu trước khi thu sheet và thêm kiểm tra hồi quy trong widget test.
+- Điều chỉnh kịch bản integration: cuộn thanh lọc tới nút “Xóa lọc” được dựng lazy trên màn hình hẹp; chờ hết Snackbar trước khi bấm vùng nó che; chờ sự kiện xoay native. Luồng chạy nhanh sau điều chỉnh đạt toàn bộ.
 
 ## Việc sinh viên cần hoàn thiện
 

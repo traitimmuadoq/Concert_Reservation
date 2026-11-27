@@ -6,6 +6,8 @@
 
 Cần Flutter stable với Dart >= 3.4, Android SDK và JDK tương thích Flutter. Mở **thư mục gốc** này trong Android Studio có plugin Flutter/Dart, chọn Flutter SDK rồi chọn thiết bị Android.
 
+Trên máy hiện tại, SDK dùng để kiểm thử nằm tại `/private/tmp/gk-mobile-flutter`. Có thể chạy `export PATH="/private/tmp/gk-mobile-flutter/bin:$PATH"` trước các lệnh dưới đây. Nên chuyển sang bản cài Flutter cố định cho quá trình sử dụng lâu dài.
+
 ```sh
 flutter pub get
 flutter run
@@ -132,6 +134,8 @@ Trạng thái được giữ khi xoay màn hình trong cùng phiên chạy. Kh�
 
 Kết quả kiểm tra thực tế được ghi trong [VALIDATION.md](VALIDATION.md). Kịch bản video có trong [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md).
 
+[Video demo Android](docs/demo/encore-demo.mp4) được quay trực tiếp trên máy ảo bằng kịch bản integration test: pinch hai ngón, pan, chọn/bỏ chọn, trạng thái không khả dụng, lọc, sheet, focus, xóa mục, Reset View và xoay dọc/ngang. Có thể quay lại bằng `python3 tool/record_android_demo.py` khi Flutter đã có trong PATH và máy ảo `emulator-5554` đang chạy. Ảnh native: [mở ứng dụng](docs/screenshots/android-initial.png), [dọc với danh sách](docs/screenshots/android-portrait.png), [ngang với bộ lọc](docs/screenshots/android-landscape.png).
+
 Repository đang được triển khai theo các mốc commit có ý nghĩa trong `DESIGN_SHORT.md`. Các commit của phiên hỗ trợ diễn ra trong cùng ngày; không thay đổi thời gian commit hay mô phỏng lịch sử nhiều ngày. Yêu cầu lịch sử phân bổ trong một tuần cần được sinh viên đáp ứng qua quá trình kiểm tra, điều chỉnh và hoàn thiện thực tế.
 
 ## Nhật ký sử dụng AI Agent
@@ -139,5 +143,6 @@ Repository đang được triển khai theo các mốc commit có ý nghĩa tron
 | Ngày | Agent | Nhiệm vụ và phần mã hỗ trợ | Cách kiểm tra / giới hạn |
 | --- | --- | --- | --- |
 | 27/11/2026 | OpenAI Codex | Đọc `DESIGN_SHORT.md` và đề PDF; tạo Flutter project, `lib/data`, `lib/state`, `lib/ui`, cấu hình Android/Web, test và tài liệu | Phân tích tĩnh, unit/widget test, build và kiểm tra trực quan; xem `VALIDATION.md` để biết kết quả đã thực hiện |
+| 27/11/2026 | OpenAI Codex | Chạy integration test trên máy ảo Android; sửa offset danh sách khi focus; bổ sung kịch bản quay video | Chạy lại unit/widget test và toàn luồng Android; không coi lỗi tìm nút ngoài viewport của kịch bản là lỗi ứng dụng |
 
 AI đã hỗ trợ sinh mã trong các thư mục trên. Sinh viên cần đọc, chạy và hiểu mã trước khi nộp; xác nhận thêm trên thiết bị thật. Không ghi nhận việc sinh viên đã kiểm tra, điều chỉnh hoặc quay video khi chưa có bằng chứng. Các lỗi phát hiện và sửa trong phiên triển khai được ghi ở `VALIDATION.md`.
