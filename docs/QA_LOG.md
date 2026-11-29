@@ -15,7 +15,7 @@ Môi trường kiểm thử: **Flutter 3.50.1 · Dart 3.14.0 · Android Emulator
 | 7 | Thanh `FilterBar` trên màn 360 dp cắt mất chữ cuối của chip `Standard` sau khi thêm nút `✨` | Padding chip + 3 nút icon rộng `48 dp` vượt bề rộng 360 dp | Thu gọn padding chip và kích thước nút icon (`36×42`) | Xem lại `01_initial_legend.png` — đủ cả 3 chip + 3 nút gọn gàng |
 | 8 | Modal **Gợi ý chỗ ngồi liền kề** bị đẩy nút xác nhận xuống dưới màn hình `Small_Phone` | Khoảng cách dọc và chip 2 hàng chiếm quá nhiều chiều cao | Dùng dải chip cuộn ngang cho số người/khu vực và nén khoảng cách dọc | Xem lại `03_smart_finder.png` — thấy trọn thẻ kết quả + nút `3D` + `Chọn ngay 3 ghế` ngay lập tức |
 | 9 | SnackBar nổi sau khi bỏ chọn ghế che nút `+` (khi thu gọn) hoặc che header `sheet-summary` (khi mở rộng) | SnackBar nổi toàn cục xung đột với vùng tương tác dày ở đáy màn hình | Chuyển thông báo **Hoàn tác** thành dải **inline** nằm ngay trong `SeatBottomSheet` dưới đường xé vé | Vượt qua đồng thời cả `concert_flow_test.dart` và `immersive_e2e_test.dart` trên máy ảo Android |
-| 10 | Tràn ngang `RenderFlex` ở màn nhỏ (320 dp), side panel 300 dp và chữ lớn `1.35×` | Một số `Row` trong `ListTile.title`, thanh giữ chỗ và modal chưa bọc `Flexible`/`Wrap` | Đổi sang `Flexible`/`Expanded`/`Wrap`, giới hạn `maxLines` | Toàn bộ 36 unit/widget test (kể cả `320×640` và `textScaler 1.35×`) 0 exception |
+| 10 | Tràn ngang `RenderFlex` ở màn nhỏ (320 dp), side panel 300 dp và chữ lớn `1.35×` | Một số `Row` trong `ListTile.title`, thanh giữ chỗ và modal chưa bọc `Flexible`/`Wrap` | Đổi sang `Flexible`/`Expanded`/`Wrap`, giới hạn `maxLines` | Toàn bộ 38 unit/widget test (kể cả `320×640` và `textScaler 1.35×`) 0 exception |
 
 ## 2. Kết quả hiệu năng `--profile` trên máy ảo Android (Trước vs. Sau nâng cấp)
 
@@ -32,7 +32,7 @@ Môi trường kiểm thử: **Flutter 3.50.1 · Dart 3.14.0 · Android Emulator
 ## 3. Các cổng kiểm thử đã vượt qua
 
 - `flutter analyze`: **0 cảnh báo, 0 lỗi**.
-- `flutter test`: **36/36 test đạt** (`map_controller_test`, `concert_screen_test`, `booking_store_test`, `motion_regression_test`, `render3d_and_smart_features_test`).
+- `flutter test`: **38/38 test đạt** (`map_controller_test`, `concert_screen_test`, `booking_store_test`, `motion_regression_test`, `render3d_and_smart_features_test`).
 - `integration_test/concert_flow_test.dart` trên `emulator-5554`: **Đạt 100%** toàn bộ luồng tiêu chí đề gốc.
 - `integration_test/immersive_e2e_test.dart` trên `emulator-5554`: **Đạt 100%**, đã kiểm tra trực quan toàn bộ 14 ảnh màn hình qua 3 vòng lặp tinh chỉnh.
 - `flutter build apk --release --target-platform android-arm64` + Stress test `adb shell monkey` 1.500 sự kiện ngẫu nhiên trên bản Release APK: kiểm tra logcat `AndroidRuntime:E` / `flutter:E`.

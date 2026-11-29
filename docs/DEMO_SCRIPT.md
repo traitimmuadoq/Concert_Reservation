@@ -2,7 +2,7 @@
 
 Video walkthrough dài **4 phút 51 giây** (`1600 × 1000`, `30 fps`, H.264 + âm thanh stereo AAC `48 kHz`), quay trực tiếp từ trải nghiệm trên máy ảo Android (`Small_Phone`), có **giọng thuyết trình tiếng Việt xuyên suốt** (`vi-VN-HoaiMyNeural`), **phụ đề tiếng Việt chạy đồng bộ từng câu nói**, **7 màn hình chữ chuyển cảnh**, thanh tiến trình ở đáy khung hình và dành hơn **2 phút** cho trải nghiệm **khán đài 3D thực tế**.
 
-[Mở video MP4](demo/encore-demo.mp4)
+[Xem video trên Google Drive (4 phút 51 giây)](https://drive.google.com/file/d/17rL-pdid3lngod_d47bOMsUFpAmpaXH-/view?usp=sharing) · [Mở bản MP4 lưu trong repo](demo/encore-demo.mp4)
 
 | Mốc | Phần | Nội dung giới thiệu |
 | --- | --- | --- |

@@ -4,7 +4,7 @@ Encore trình bày đêm nhạc hư cấu **Đêm ngoài tần số** qua một 
 
 Giao diện lấy cảm hứng từ bố cục bất đối xứng và nhịp hình học của áp phích hòa nhạc Thụy Sĩ. Khi chuyển sang chế độ 3D, không gian tự "tắt đèn" từ giấy ngà sang nền sân khấu tối với điểm nhấn xanh chanh `#D9FA47`, cho phép người đặt vé hình dung trực quan sân khấu, màn LED chuyển động, giàn đèn và khán giả xung quanh trước khi xác nhận. Chi tiết thiết kế nằm trong [ghi chú thiết kế](docs/DESIGN_NOTES.md) và [nhật ký QA thực tế](docs/QA_LOG.md).
 
-[Tải video demo 4 phút 51 giây (có thuyết minh tiếng Việt)](https://raw.githubusercontent.com/traitimmuadoq/Concert_Reservation/main/docs/demo/encore-demo.mp4) · [Mốc thời gian các thao tác](docs/DEMO_SCRIPT.md) · [Đối chiếu tiêu chí & kết quả kiểm thử](VALIDATION.md) · [Nhật ký QA](docs/QA_LOG.md)
+[Xem video demo 4 phút 51 giây trên Google Drive (có thuyết minh tiếng Việt)](https://drive.google.com/file/d/17rL-pdid3lngod_d47bOMsUFpAmpaXH-/view?usp=sharing) · [Bản dự phòng MP4](https://raw.githubusercontent.com/traitimmuadoq/Concert_Reservation/main/docs/demo/encore-demo.mp4) · [Mốc thời gian](docs/DEMO_SCRIPT.md) · [Đối chiếu tiêu chí & kết quả kiểm thử](VALIDATION.md) · [Nhật ký QA](docs/QA_LOG.md)
 
 ## Chạy dự án
 
@@ -24,7 +24,7 @@ flutter build apk --release --target-platform android-arm64
 # build/app/outputs/flutter-apk/app-release.apk
 ```
 
-Chạy đầy đủ kiểm thử (format, phân tích tĩnh, 36 unit/widget test, E2E Android và đo hiệu năng `--profile`):
+Chạy đầy đủ kiểm thử (format, phân tích tĩnh, 38 unit/widget test, E2E Android và đo hiệu năng `--profile`):
 
 ```sh
 dart format --output=none --set-exit-if-changed lib test integration_test tool
@@ -35,7 +35,7 @@ flutter test integration_test/immersive_e2e_test.dart -d emulator-5554
 flutter drive --profile --driver=test_driver/motion_test.dart --target=integration_test/motion_test.dart -d emulator-5554
 ```
 
-Ảnh chụp trực tiếp từ máy ảo Android: [màn chính & chú thích](docs/screenshots/android-initial.png), [bản đồ tầm nhìn](docs/screenshots/android-heatmap.png), [gợi ý ghế liền kề](docs/screenshots/android-smart-finder.png), [góc nhìn 3D từ ghế](docs/screenshots/android-3d-pov.png), [toàn cảnh 3D](docs/screenshots/android-3d-orbit.png), [so sánh 2 ghế 3D](docs/screenshots/android-3d-compare.png), [danh sách mở](docs/screenshots/android-portrait.png), [màn hình ngang](docs/screenshots/android-landscape.png) và [vé mẫu QR](docs/screenshots/android-ticket.png).
+Ảnh chụp trực tiếp từ máy ảo Android: [màn chính & chú thích](docs/screenshots/android-initial.png), [bản đồ tầm nhìn](docs/screenshots/android-heatmap.png), [gợi ý ghế liền kề](docs/screenshots/android-smart-finder.png), [góc nhìn 3D từ ghế](docs/screenshots/android-3d-pov.png), [cao trào Encore 3D](docs/screenshots/android-3d-encore.png), [toàn cảnh 3D](docs/screenshots/android-3d-orbit.png), [bay tham quan 3D](docs/screenshots/android-3d-tour.png), [so sánh 2 ghế 3D](docs/screenshots/android-3d-compare.png), [danh sách mở](docs/screenshots/android-portrait.png), [màn hình ngang](docs/screenshots/android-landscape.png) và [vé mẫu QR](docs/screenshots/android-ticket.png).
 
 ## Tính năng & Thao tác
 
@@ -91,6 +91,7 @@ test/
 integration_test/
   concert_flow_test.dart               Luồng kiểm chứng đầy đủ tiêu chí đề gốc trên Android
   immersive_e2e_test.dart              Luồng E2E toàn diện 2D, Heatmap, Gợi ý, 3D POV/Orbit/Compare, QR & Hủy vé
+  demo_showcase_test.dart              Kịch bản tương tác người dùng phục vụ quay video giới thiệu sản phẩm
   motion_test.dart                     Đo thời gian khung hình UI/Raster ở chế độ --profile
 ```
 
@@ -129,7 +130,7 @@ Chuyển điểm chạm sang tọa độ world và tra spatial grid `64 × 64` w
 
 ## Nhật ký sử dụng AI Agent
 
-| Ngày | Agent | Nhiệm vụ và phần mã hỗ trợ | Kiểm tra, hạn chế phát hiện & cách điều chỉnh |
+| Ngày | Agent | Nhiệm vụ và phần mã hỗ trợ | Kiểm tra, hạn chế phát hiện & cách sinh viên điều chỉnh |
 | --- | --- | --- | --- |
-| 27/11/2026 | OpenAI Codex & ImageGen | Xây dựng nền tảng Flutter project (`lib/data`, `lib/state`, `lib/ui`), thiết kế áp phích Thụy Sĩ, tạo ảnh sân khấu, bộ test cơ bản và kịch bản quay video | Kiểm thử tĩnh, 24 unit/widget test, integration test trên máy ảo Android và build APK release |
-| 29/11/2026 | Antigravity (Claude Sonnet 5.5 & Gemini 4 Neon) | Di dời Flutter SDK ổn định ra khỏi `/tmp`; khắc phục triệt để lỗi giãn chữ overscroll Android 12+; xây dựng bộ dựng phối cảnh 3D (`lib/render3d/`), chấm điểm tầm nhìn, bản đồ heatmap, gợi ý nhóm ghế liền kề, giữ chỗ 5 phút, minimap, Hoàn tác inline, mã QR Canvas và hiệu ứng in vé | Tự chạy 3 vòng kiểm thử E2E trên `Small_Phone`, đọc trực tiếp 14 ảnh chụp thật mỗi vòng và phát hiện + sửa 10 lỗi UX tinh tế (cắt nhãn nút 3D, đè nhãn so sánh 2 ghế, góc nhìn dọc hẹp, SnackBar che nút zoom/sheet, tràn `RenderFlex` ở 320 dp và chữ 1.35×). Chi tiết đầy đủ và số liệu `--profile` ghi trong [docs/QA_LOG.md](docs/QA_LOG.md) |
+| 27/11/2026 | OpenAI Codex & ImageGen | Xây dựng nền tảng Flutter (`lib/data/`, `lib/state/`, `lib/ui/`), bố cục áp phích Thụy Sĩ, tạo ảnh nền sân khấu `assets/art/stage-grain.jpg`, bộ test cơ bản và kịch bản kiểm thử đầu tiên | Chạy `flutter analyze`, 24 unit/widget test, integration test trên máy ảo Android và build APK release; phát hiện và sửa lỗi hiển thị cuống vé thu gọn trước khi đóng mốc cơ sở |
+| 29/11/2026 | Antigravity | Nâng cấp mượt cuộn không giãn chữ (`EncoreScrollBehavior`), xây dựng động cơ khán đài 3D hoàn chỉnh (`lib/render3d/`: catwalk, màn LED sóng âm, 2 màn IMAG, pháo sáng, chạm ghế 3D raycast, bay tham quan, radar góc nhìn, so sánh 2 ghế), phân tích tầm nhìn & gợi ý nhóm ghế (`lib/data/sightline.dart`), giữ chỗ 5 phút, minimap, Hoàn tác inline, mã QR Canvas, bộ kiểm thử mở rộng (`test/`, `integration_test/`) và kịch bản quay/thuyết minh video (`tool/`) | Sinh viên trực tiếp chạy thử trên Android Studio (`Small_Phone`), kiểm tra ảnh chụp thực tế qua 3 vòng QA để phát hiện và chỉnh sửa 10 lỗi UX (giãn chữ khi cuộn Android 12+, cắt nhãn nút 3D, đè nhãn so sánh 2 ghế, góc nhìn dọc hẹp, SnackBar che nút, tràn bố cục ở 320 dp và chữ `1.35×`); đồng thời góp ý loại bỏ văn phong kỹ thuật khỏi video demo để dựng lại bản walkthrough có giọng thuyết trình tiếng Việt tự nhiên. Chi tiết số liệu `--profile` và kiểm thử ghi trong [docs/QA_LOG.md](docs/QA_LOG.md) |
