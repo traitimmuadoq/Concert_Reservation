@@ -110,6 +110,14 @@ void main() {
     await tester.pump(const Duration(milliseconds: 700));
     await snap('08_3d_arena_orbit');
 
+    // Launch Guided Drone Flythrough Tour!
+    final tourPill = find.byKey(const ValueKey('mode-tour'));
+    await tester.ensureVisible(tourPill);
+    await tester.pump(const Duration(milliseconds: 120));
+    await tester.tap(tourPill);
+    await tester.pump(const Duration(milliseconds: 750));
+    await snap('08b_3d_drone_tour');
+
     // Compare 2 Selected Seats side-by-side in 3D!
     final comparePill = find.byKey(const Key('compare-seats-3d'));
     await tester.ensureVisible(comparePill);
@@ -117,6 +125,11 @@ void main() {
     await tester.tap(comparePill);
     await tester.pump(const Duration(milliseconds: 450));
     await snap('09_3d_compare_seats');
+
+    // Exit Compare via 1-tap Zone Teleport straight to Standard upper bowl!
+    await tester.tap(find.byKey(const ValueKey('zone-3d-standard')));
+    await tester.pump(const Duration(milliseconds: 700));
+    await snap('09b_3d_standard_upper');
 
     // Exit 3D back to 2D map.
     await tester.tap(find.byKey(const Key('close-3d-view')));

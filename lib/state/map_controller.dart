@@ -170,6 +170,43 @@ class MapController extends ChangeNotifier {
     return rowSeats[nextIdx];
   }
 
+  /// Navigates forward (-1, toward stage) or backward (+1, higher tier) across rows
+  /// and seamlessly crosses zone boundaries by matching horizontal X alignment.
+  Seat? adjacentRowSeat(Seat current, int deltaRow) {
+    final targetY = current.rect.center.dy;
+    final targetX = current.rect.center.dx;
+    final candidates = seats.where((s) {
+      final dy = s.rect.center.dy - targetY;
+      return deltaRow < 0 ? dy < -8 : dy > 8;
+    }).toList();
+    if (candidates.isEmpty) return null;
+
+    // First find the nearest row Y in the requested direction.
+    candidates.sort((a, b) => (a.rect.center.dy - targetY)
+        .abs()
+        .compareTo((b.rect.center.dy - targetY).abs()));
+    final nearestRowY = candidates.first.rect.center.dy;
+    final sameRow = candidates
+        .where((s) => (s.rect.center.dy - nearestRowY).abs() < 12)
+        .toList()
+      ..sort((a, b) => (a.rect.center.dx - targetX)
+          .abs()
+          .compareTo((b.rect.center.dx - targetX).abs()));
+    return sameRow.first;
+  }
+
+  /// Returns a prime central seat in [zone] for instant 3D zone teleporting.
+  Seat showcaseSeatForZone(SeatZone zone) {
+    final zoneSeats = seats.where((s) => s.zone == zone).toList()
+      ..sort((a, b) {
+        final aAvail = statusOf(a) == SeatStatus.available ? 1 : 0;
+        final bAvail = statusOf(b) == SeatStatus.available ? 1 : 0;
+        if (aAvail != bAvail) return bAvail.compareTo(aAvail);
+        return sightlineOf(b).score.compareTo(sightlineOf(a).score);
+      });
+    return zoneSeats.first;
+  }
+
   List<Seat> searchByCode(String query) {
     String normalize(String value) =>
         value.toUpperCase().replaceAll(RegExp('[^A-Z0-9]'), '');

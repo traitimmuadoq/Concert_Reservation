@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
+import '../data/mock_venue.dart';
 import '../data/seat.dart';
 import '../data/sightline.dart';
 import '../state/map_controller.dart';
@@ -12,11 +13,12 @@ import '../ui/app_theme.dart';
 import 'arena_painter3d.dart';
 import 'camera3d.dart';
 
-/// Opens the theatrical 3D Seat View & Arena Orbit screen with a smooth lights-down transition.
+/// Opens the theatrical 3D Seat View, 360° Arena Orbit & Drone Tour screen.
 Future<void> openSeatView3D(
   BuildContext context, {
   required MapController controller,
   required Seat initialSeat,
+  ArenaCameraMode initialMode = ArenaCameraMode.seatPov,
 }) {
   final reduceMotion = MediaQuery.disableAnimationsOf(context);
   return Navigator.of(context).push<void>(
@@ -28,6 +30,7 @@ Future<void> openSeatView3D(
       pageBuilder: (_, __, ___) => SeatView3DScreen(
         controller: controller,
         initialSeat: initialSeat,
+        initialMode: initialMode,
       ),
       transitionsBuilder: (_, animation, __, child) {
         final curved = CurvedAnimation(
@@ -51,10 +54,12 @@ class SeatView3DScreen extends StatefulWidget {
     super.key,
     required this.controller,
     required this.initialSeat,
+    this.initialMode = ArenaCameraMode.seatPov,
   });
 
   final MapController controller;
   final Seat initialSeat;
+  final ArenaCameraMode initialMode;
 
   @override
   State<SeatView3DScreen> createState() => _SeatView3DScreenState();
@@ -64,7 +69,7 @@ class _SeatView3DScreenState extends State<SeatView3DScreen>
     with TickerProviderStateMixin {
   late Seat _activeSeat = widget.initialSeat;
   ArenaAtmosphere _atmosphere = ArenaAtmosphere.showtime;
-  ArenaCameraMode _mode = ArenaCameraMode.seatPov;
+  late ArenaCameraMode _mode = widget.initialMode;
   bool _compareMode = false;
   Seat? _compareSeat;
 
@@ -73,30 +78,47 @@ class _SeatView3DScreenState extends State<SeatView3DScreen>
   late double _pitch;
   double _fov = 64.0;
 
+  // Synchronized look offset in Compare 2 Seats mode.
+  double _compareYawOffset = 0.0;
+  double _comparePitchOffset = 0.0;
+
   // Orbital camera state.
-  double _orbitAzimuth = 0.34;
-  double _orbitElevation = 0.42;
+  double _orbitAzimuth = 0.36;
+  double _orbitElevation = 0.44;
   double _orbitDistance = 54.0;
 
-  // Smooth rotational inertia & fly-to camera transition.
+  // Guided drone flythrough progress [0..1).
+  double _tourProgress = 0.0;
+
+  // Smooth rotational inertia & arced fly-to camera transition.
   double _yawVel = 0;
   double _pitchVel = 0;
   double _startScaleFov = 64.0;
   double _startOrbitDistance = 54.0;
+  Size _viewportSize = Size.zero;
 
   Camera3D? _flyFrom;
   Camera3D? _flyTo;
+  double _flyArcLift = 0.0;
   late final AnimationController _flyAnim = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 520),
+    duration: const Duration(milliseconds: 560),
   )
     ..addListener(() => setState(() {}))
     ..addStatusListener((status) {
       if (status == AnimationStatus.completed) {
         _flyFrom = null;
         _flyTo = null;
+        _flyArcLift = 0.0;
       }
     });
+
+  // Target lock reticle pulse when tapping a seat directly in 3D.
+  String? _reticleSeatId;
+  late final AnimationController _reticleAnim = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 520),
+  )..addListener(() => setState(() {}));
 
   late final Ticker _ticker;
   double _phase = 0.0;
@@ -162,15 +184,18 @@ class _SeatView3DScreenState extends State<SeatView3DScreen>
         : ((elapsed - _lastTick).inMicroseconds / 1e6).clamp(0.001, 0.05);
     _lastTick = elapsed;
 
-    // Gentle stage show animation loop (~9 seconds per cycle).
+    // Continuous stage show cycle (~9s) + cinematic drone tour loop (~22s).
     _phase = (_phase + dt / 9.0) % 1.0;
+    if (_mode == ArenaCameraMode.tour && !_compareMode) {
+      _tourProgress = (_tourProgress + dt / 22.0) % 1.0;
+    }
 
-    // Apply rotational inertia when finger lifts.
+    // Damped rotational inertia after flicking the camera.
     if (_yawVel.abs() > 0.0005 || _pitchVel.abs() > 0.0005) {
       if (_mode == ArenaCameraMode.seatPov) {
         _yaw = (_yaw + _yawVel * dt).clamp(-1.45, 1.45);
         _pitch = (_pitch + _pitchVel * dt).clamp(-0.48, 0.65);
-      } else {
+      } else if (_mode == ArenaCameraMode.orbit) {
         _orbitAzimuth += _yawVel * dt;
         _orbitElevation = (_orbitElevation + _pitchVel * dt).clamp(0.16, 1.08);
       }
@@ -183,6 +208,9 @@ class _SeatView3DScreenState extends State<SeatView3DScreen>
   }
 
   Camera3D _targetCamera() {
+    if (_mode == ArenaCameraMode.tour) {
+      return Camera3D.tourAt(_tourProgress, anchorSeat: _activeSeat);
+    }
     if (_mode == ArenaCameraMode.orbit) {
       return Camera3D.orbit(
         target: const Vec3(0, 3.2, 16.0),
@@ -204,31 +232,51 @@ class _SeatView3DScreenState extends State<SeatView3DScreen>
     final target = _targetCamera();
     if (_flyFrom != null && _flyTo != null && _flyAnim.isAnimating) {
       final t = Curves.easeOutCubic.transform(_flyAnim.value);
-      return Camera3D.lerp(_flyFrom!, _flyTo!, t);
+      return Camera3D.lerp(_flyFrom!, _flyTo!, t, arcLift: _flyArcLift);
     }
     return target;
   }
 
-  void _flyToSeat(Seat seat) {
+  void _flyToSeat(
+    Seat seat, {
+    bool enterPov = false,
+    bool showReticle = false,
+    double arcLift = 1.6,
+  }) {
     final from = _currentCamera();
+    final crossTier = seat.zone != _activeSeat.zone || enterPov;
     _yawVel = 0;
     _pitchVel = 0;
     _activeSeat = seat;
+    if (enterPov) {
+      _mode = ArenaCameraMode.seatPov;
+      _compareMode = false;
+    }
     _resetPovAnglesFor(seat);
     _syncCompareSeat();
+
+    if (showReticle) {
+      _reticleSeatId = seat.id;
+      if (!MediaQuery.disableAnimationsOf(context)) {
+        _reticleAnim.forward(from: 0.0);
+      }
+    }
+
     if (MediaQuery.disableAnimationsOf(context)) {
       _flyFrom = null;
       _flyTo = null;
+      _flyArcLift = 0.0;
       setState(() {});
       return;
     }
     _flyFrom = from;
     _flyTo = _targetCamera();
+    _flyArcLift = crossTier ? math.max(arcLift, 3.2) : arcLift;
     _flyAnim.forward(from: 0);
   }
 
   void _switchMode(ArenaCameraMode nextMode) {
-    if (_mode == nextMode) return;
+    if (!_compareMode && _mode == nextMode) return;
     HapticFeedback.selectionClick();
     final from = _currentCamera();
     _yawVel = 0;
@@ -246,6 +294,7 @@ class _SeatView3DScreenState extends State<SeatView3DScreen>
     }
     _flyFrom = from;
     _flyTo = _targetCamera();
+    _flyArcLift = 2.4;
     _flyAnim.forward(from: 0);
   }
 
@@ -254,12 +303,16 @@ class _SeatView3DScreenState extends State<SeatView3DScreen>
     final from = _currentCamera();
     _yawVel = 0;
     _pitchVel = 0;
+    _compareYawOffset = 0;
+    _comparePitchOffset = 0;
     if (_mode == ArenaCameraMode.seatPov) {
       _resetPovAnglesFor(_activeSeat);
-    } else {
-      _orbitAzimuth = 0.34;
-      _orbitElevation = 0.42;
+    } else if (_mode == ArenaCameraMode.orbit) {
+      _orbitAzimuth = 0.36;
+      _orbitElevation = 0.44;
       _orbitDistance = 54.0;
+    } else {
+      _tourProgress = 0.0;
     }
     if (MediaQuery.disableAnimationsOf(context)) {
       setState(() {});
@@ -267,17 +320,48 @@ class _SeatView3DScreenState extends State<SeatView3DScreen>
     }
     _flyFrom = from;
     _flyTo = _targetCamera();
+    _flyArcLift = 1.0;
     _flyAnim.forward(from: 0);
   }
 
-  void _hopSeat(int delta) {
+  void _hopCol(int delta) {
     final next = widget.controller.adjacentSeat(_activeSeat, delta);
     if (next == null) {
       HapticFeedback.lightImpact();
       return;
     }
     HapticFeedback.selectionClick();
-    _flyToSeat(next);
+    _flyToSeat(next, arcLift: 0.4);
+  }
+
+  void _hopRow(int deltaRow) {
+    final next = widget.controller.adjacentRowSeat(_activeSeat, deltaRow);
+    if (next == null) {
+      HapticFeedback.lightImpact();
+      return;
+    }
+    HapticFeedback.selectionClick();
+    _flyToSeat(next, arcLift: 1.4);
+  }
+
+  void _teleportToZone(SeatZone zone) {
+    final target = widget.controller.showcaseSeatForZone(zone);
+    HapticFeedback.selectionClick();
+    _flyToSeat(target, enterPov: _mode != ArenaCameraMode.orbit, arcLift: 4.0);
+  }
+
+  void _handle3DTap(Offset localPosition) {
+    if (_viewportSize.isEmpty) return;
+    final cam = _currentCamera();
+    final hit = cam.pickSeat(
+      tapPoint: localPosition,
+      viewport: _viewportSize,
+      seats: widget.controller.seats,
+      excludeSeatId: _mode == ArenaCameraMode.seatPov ? _activeSeat.id : null,
+    );
+    if (hit == null) return;
+    HapticFeedback.mediumImpact();
+    _flyToSeat(hit, enterPov: true, showReticle: true, arcLift: 3.4);
   }
 
   void _toggleSelectActive() {
@@ -310,6 +394,7 @@ class _SeatView3DScreenState extends State<SeatView3DScreen>
     widget.controller.removeListener(_onControllerUpdate);
     _ticker.dispose();
     _flyAnim.dispose();
+    _reticleAnim.dispose();
     super.dispose();
   }
 
@@ -323,26 +408,28 @@ class _SeatView3DScreenState extends State<SeatView3DScreen>
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final selectedSeats = map.selectedSeats;
     final canCompare = selectedSeats.length >= 2 && _compareSeat != null;
+    final currentCam = _currentCamera();
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
         key: const Key('seat-view-3d-screen'),
-        backgroundColor: const Color(0xFF0A0B0E),
+        backgroundColor: const Color(0xFF07080C),
         body: SafeArea(
           child: LayoutBuilder(
             builder: (context, bounds) {
+              _viewportSize = bounds.biggest;
               final landscape = bounds.maxWidth > bounds.maxHeight;
               return Stack(
                 children: [
-                  // Main interactive 3D viewport (single or side-by-side compare).
+                  // Main interactive 3D viewport (single POV/Orbit/Tour or synced Compare).
                   Positioned.fill(
                     child: _compareMode && canCompare
                         ? _buildCompareViewport(landscape, reduceMotion)
-                        : _buildInteractiveViewport(reduceMotion),
+                        : _buildInteractiveViewport(currentCam, reduceMotion),
                   ),
 
-                  // Top editorial glass HUD: Back, Seat badge, Mode switcher & Compare.
+                  // Top editorial glass HUD: Back, Seat badge, Mode & Atmosphere pills.
                   Positioned(
                     top: 10,
                     left: 12,
@@ -368,7 +455,7 @@ class _SeatView3DScreenState extends State<SeatView3DScreen>
                                 decoration: BoxDecoration(
                                   color: const Color(0xCC121417),
                                   border: Border.all(
-                                    color: AppColors.primary.withAlpha(110),
+                                    color: AppColors.primary.withAlpha(120),
                                   ),
                                 ),
                                 child: Row(
@@ -411,6 +498,22 @@ class _SeatView3DScreenState extends State<SeatView3DScreen>
                                         ],
                                       ),
                                     ),
+                                    if (_mode == ArenaCameraMode.seatPov &&
+                                        !_compareMode)
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                          vertical: 2,
+                                        ),
+                                        color: const Color(0xFF22252C),
+                                        child: Text(
+                                          '${(64.0 / _fov).toStringAsFixed(1)}×',
+                                          style: monoStyle.copyWith(
+                                            fontSize: 10,
+                                            color: AppColors.primary,
+                                          ),
+                                        ),
+                                      ),
                                   ],
                                 ),
                               ),
@@ -425,7 +528,7 @@ class _SeatView3DScreenState extends State<SeatView3DScreen>
                           ],
                         ),
                         const SizedBox(height: 8),
-                        // Camera mode + Show atmosphere pills (horizontally scrollable, zero overflow).
+                        // Mode + Tour + Compare + Show Atmosphere pill strip.
                         SingleChildScrollView(
                           scrollDirection: Axis.horizontal,
                           child: Row(
@@ -436,9 +539,14 @@ class _SeatView3DScreenState extends State<SeatView3DScreen>
                                   child: _HudPill(
                                     key: ValueKey('mode-${mode.name}'),
                                     label: mode.label,
-                                    icon: mode == ArenaCameraMode.seatPov
-                                        ? Icons.visibility_rounded
-                                        : Icons.threed_rotation_rounded,
+                                    icon: switch (mode) {
+                                      ArenaCameraMode.seatPov =>
+                                        Icons.visibility_rounded,
+                                      ArenaCameraMode.orbit =>
+                                        Icons.threed_rotation_rounded,
+                                      ArenaCameraMode.tour =>
+                                        Icons.flight_takeoff_rounded,
+                                    },
                                     active: !_compareMode && _mode == mode,
                                     onTap: () => _switchMode(mode),
                                   ),
@@ -486,7 +594,40 @@ class _SeatView3DScreenState extends State<SeatView3DScreen>
                     ),
                   ),
 
-                  // Bottom interactive HUD card: Sightline metrics + seat hopping + Select CTA.
+                  // Live 3D FOV Radar Compass (top-right below pills, tap to toggle Orbit/POV!).
+                  if (!_compareMode && bounds.maxHeight > 440)
+                    Positioned(
+                      top: 102,
+                      right: 12,
+                      child: GestureDetector(
+                        key: const Key('radar-3d-compass'),
+                        onTap: () => _switchMode(
+                          _mode == ArenaCameraMode.seatPov
+                              ? ArenaCameraMode.orbit
+                              : ArenaCameraMode.seatPov,
+                        ),
+                        child: Container(
+                          width: 68,
+                          height: 60,
+                          decoration: BoxDecoration(
+                            color: const Color(0xBD101218),
+                            border: Border.all(
+                              color: AppColors.primary.withAlpha(110),
+                            ),
+                          ),
+                          child: CustomPaint(
+                            painter: _ArenaRadarPainter(
+                              controller: map,
+                              activeSeat: _activeSeat,
+                              cameraYaw: currentCam.yaw,
+                              isOrbit: _mode != ArenaCameraMode.seatPov,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+
+                  // Bottom interactive HUD card: Zone teleport + Metrics + 4-way walk + Select CTA.
                   Positioned(
                     left: 12,
                     right: 12,
@@ -508,142 +649,191 @@ class _SeatView3DScreenState extends State<SeatView3DScreen>
     );
   }
 
-  Widget _buildInteractiveViewport(bool reduceMotion) {
-    final cam = _currentCamera();
-    return GestureDetector(
-      key: const Key('arena-3d-gestures'),
-      behavior: HitTestBehavior.opaque,
-      onScaleStart: (details) {
-        _flyAnim.stop();
-        _flyFrom = null;
-        _flyTo = null;
-        _yawVel = 0;
-        _pitchVel = 0;
-        _startScaleFov = _fov;
-        _startOrbitDistance = _orbitDistance;
-      },
-      onScaleUpdate: (details) {
-        setState(() {
-          final dx = details.focalPointDelta.dx;
-          final dy = details.focalPointDelta.dy;
-          if (_mode == ArenaCameraMode.seatPov) {
-            _yaw = (_yaw - dx * 0.0052).clamp(-1.45, 1.45);
-            _pitch = (_pitch + dy * 0.0042).clamp(-0.48, 0.65);
-            if ((details.scale - 1.0).abs() > 0.01) {
-              _fov = (_startScaleFov / details.scale).clamp(38.0, 86.0);
-            }
-          } else {
-            _orbitAzimuth -= dx * 0.0075;
-            _orbitElevation = (_orbitElevation + dy * 0.0055).clamp(0.16, 1.08);
-            if ((details.scale - 1.0).abs() > 0.01) {
-              _orbitDistance =
-                  (_startOrbitDistance / details.scale).clamp(24.0, 82.0);
-            }
+  Widget _buildInteractiveViewport(Camera3D cam, bool reduceMotion) =>
+      GestureDetector(
+        key: const Key('arena-3d-gestures'),
+        behavior: HitTestBehavior.opaque,
+        onTapUp: (details) => _handle3DTap(details.localPosition),
+        onScaleStart: (details) {
+          _flyAnim.stop();
+          _flyFrom = null;
+          _flyTo = null;
+          _yawVel = 0;
+          _pitchVel = 0;
+          // Grabbing the screen during Drone Tour hands smooth manual control to Orbit.
+          if (_mode == ArenaCameraMode.tour) {
+            _mode = ArenaCameraMode.orbit;
           }
-        });
-      },
-      onScaleEnd: (details) {
-        final v = details.velocity.pixelsPerSecond;
-        if (_mode == ArenaCameraMode.seatPov) {
-          _yawVel = (-v.dx * 0.0018).clamp(-2.4, 2.4);
-          _pitchVel = (v.dy * 0.0014).clamp(-1.6, 1.6);
-        } else {
-          _yawVel = (-v.dx * 0.0024).clamp(-3.2, 3.2);
-          _pitchVel = (v.dy * 0.0018).clamp(-1.8, 1.8);
-        }
-      },
-      onDoubleTap: _resetCameraLook,
-      child: RepaintBoundary(
-        child: CustomPaint(
-          key: const Key('arena-3d-canvas'),
-          painter: ArenaPainter3D(
-            controller: widget.controller,
-            camera: cam,
-            activeSeat: _activeSeat,
-            atmosphere: _atmosphere,
-            mode: _mode,
-            phase: _phase,
-            reduceMotion: reduceMotion,
+          _startScaleFov = _fov;
+          _startOrbitDistance = _orbitDistance;
+        },
+        onScaleUpdate: (details) {
+          setState(() {
+            final dx = details.focalPointDelta.dx;
+            final dy = details.focalPointDelta.dy;
+            if (_mode == ArenaCameraMode.seatPov) {
+              _yaw = (_yaw - dx * 0.0052).clamp(-1.45, 1.45);
+              _pitch = (_pitch + dy * 0.0042).clamp(-0.48, 0.65);
+              if ((details.scale - 1.0).abs() > 0.01) {
+                _fov = (_startScaleFov / details.scale).clamp(32.0, 86.0);
+              }
+            } else {
+              _orbitAzimuth -= dx * 0.0075;
+              _orbitElevation =
+                  (_orbitElevation + dy * 0.0055).clamp(0.16, 1.08);
+              if ((details.scale - 1.0).abs() > 0.01) {
+                _orbitDistance =
+                    (_startOrbitDistance / details.scale).clamp(22.0, 82.0);
+              }
+            }
+          });
+        },
+        onScaleEnd: (details) {
+          final v = details.velocity.pixelsPerSecond;
+          if (_mode == ArenaCameraMode.seatPov) {
+            _yawVel = (-v.dx * 0.0018).clamp(-2.4, 2.4);
+            _pitchVel = (v.dy * 0.0014).clamp(-1.6, 1.6);
+          } else if (_mode == ArenaCameraMode.orbit) {
+            _yawVel = (-v.dx * 0.0024).clamp(-3.2, 3.2);
+            _pitchVel = (v.dy * 0.0018).clamp(-1.8, 1.8);
+          }
+        },
+        onDoubleTap: _resetCameraLook,
+        child: RepaintBoundary(
+          child: CustomPaint(
+            key: const Key('arena-3d-canvas'),
+            painter: ArenaPainter3D(
+              controller: widget.controller,
+              camera: cam,
+              activeSeat: _activeSeat,
+              atmosphere: _atmosphere,
+              mode: _mode,
+              phase: _phase,
+              reduceMotion: reduceMotion,
+              reticleSeatId: _reticleSeatId,
+              reticlePulse:
+                  _reticleAnim.isAnimating ? (1.0 - _reticleAnim.value) : 0.0,
+            ),
+            size: Size.infinite,
           ),
-          size: Size.infinite,
         ),
-      ),
-    );
-  }
+      );
 
   Widget _buildCompareViewport(bool landscape, bool reduceMotion) {
     final other = _compareSeat!;
+    final lookA = VenueGeometry3D.lookAtStage(_activeSeat);
+    final lookB = VenueGeometry3D.lookAtStage(other);
+    final pA = widget.controller.sightlineOf(_activeSeat);
+    final pB = widget.controller.sightlineOf(other);
+
     final camA = Camera3D(
       position: VenueGeometry3D.seatEyePosition(_activeSeat),
-      yaw: VenueGeometry3D.lookAtStage(_activeSeat).yaw,
-      pitch: VenueGeometry3D.lookAtStage(_activeSeat).pitch,
+      yaw: (lookA.yaw + _compareYawOffset).clamp(-1.45, 1.45),
+      pitch: (lookA.pitch + _comparePitchOffset).clamp(-0.45, 0.62),
       fovDeg: 64,
     );
     final camB = Camera3D(
       position: VenueGeometry3D.seatEyePosition(other),
-      yaw: VenueGeometry3D.lookAtStage(other).yaw,
-      pitch: VenueGeometry3D.lookAtStage(other).pitch,
+      yaw: (lookB.yaw + _compareYawOffset).clamp(-1.45, 1.45),
+      pitch: (lookB.pitch + _comparePitchOffset).clamp(-0.45, 0.62),
       fovDeg: 64,
     );
 
-    Widget pane(Seat seat, Camera3D cam) {
-      final p = widget.controller.sightlineOf(seat);
-      return Expanded(
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            RepaintBoundary(
-              child: CustomPaint(
-                painter: ArenaPainter3D(
-                  controller: widget.controller,
-                  camera: cam,
-                  activeSeat: seat,
-                  atmosphere: _atmosphere,
-                  mode: ArenaCameraMode.seatPov,
-                  phase: _phase,
-                  reduceMotion: reduceMotion,
-                ),
-              ),
-            ),
-            Positioned(
-              left: 10,
-              top: 10,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                decoration: BoxDecoration(
-                  color: const Color(0xDE121417),
-                  border: Border.all(color: AppColors.primary),
-                ),
-                child: Text(
-                  '${seat.id} · ${p.score}/100 · ${p.distanceMeters.toStringAsFixed(0)}m · ${p.horizontalAngleDeg.round()}°',
-                  style: monoStyle.copyWith(
-                    color: AppColors.paper,
-                    fontSize: 10.5,
+    Widget pane(Seat seat, Camera3D cam, SightlineProfile p, bool isBetter) =>
+        Expanded(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              RepaintBoundary(
+                child: CustomPaint(
+                  painter: ArenaPainter3D(
+                    controller: widget.controller,
+                    camera: cam,
+                    activeSeat: seat,
+                    atmosphere: _atmosphere,
+                    mode: ArenaCameraMode.seatPov,
+                    phase: _phase,
+                    reduceMotion: reduceMotion,
                   ),
                 ),
               ),
+              Positioned(
+                left: 10,
+                top: 10,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xE0121417),
+                    border: Border.all(
+                      color: isBetter ? AppColors.primary : Colors.white38,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (isBetter)
+                        Container(
+                          margin: const EdgeInsets.only(right: 6),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 1,
+                          ),
+                          color: AppColors.primary,
+                          child: Text(
+                            'ĐẸP HƠN',
+                            style: monoStyle.copyWith(
+                              fontSize: 8.5,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.ink,
+                            ),
+                          ),
+                        ),
+                      Text(
+                        '${seat.id} · ${p.score}/100 · ${p.distanceMeters.toStringAsFixed(0)}m · ${p.horizontalAngleDeg.round()}°',
+                        style: monoStyle.copyWith(
+                          color: AppColors.paper,
+                          fontSize: 10.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onPanUpdate: (d) {
+        setState(() {
+          _compareYawOffset =
+              (_compareYawOffset - d.delta.dx * 0.005).clamp(-1.1, 1.1);
+          _comparePitchOffset =
+              (_comparePitchOffset + d.delta.dy * 0.004).clamp(-0.35, 0.45);
+        });
+      },
+      onDoubleTap: _resetCameraLook,
+      child: Padding(
+        padding: EdgeInsets.only(
+          top: 104,
+          bottom: landscape ? 132 : 202,
+        ),
+        child: Flex(
+          direction: landscape ? Axis.horizontal : Axis.vertical,
+          children: [
+            pane(_activeSeat, camA, pA, pA.score >= pB.score),
+            Container(
+              width: landscape ? 2 : double.infinity,
+              height: landscape ? double.infinity : 2,
+              color: AppColors.primary,
             ),
+            pane(other, camB, pB, pB.score > pA.score),
           ],
         ),
-      );
-    }
-
-    return Padding(
-      padding: EdgeInsets.only(
-        top: 104,
-        bottom: landscape ? 118 : 168,
-      ),
-      child: Flex(
-        direction: landscape ? Axis.horizontal : Axis.vertical,
-        children: [
-          pane(_activeSeat, camA),
-          Container(
-            width: landscape ? 2 : double.infinity,
-            height: landscape ? double.infinity : 2,
-            color: AppColors.primary,
-          ),
-          pane(other, camB),
-        ],
       ),
     );
   }
@@ -657,57 +847,104 @@ class _SeatView3DScreenState extends State<SeatView3DScreen>
   }) {
     final hasLeft = widget.controller.adjacentSeat(_activeSeat, -1) != null;
     final hasRight = widget.controller.adjacentSeat(_activeSeat, 1) != null;
+    final hasCloser =
+        widget.controller.adjacentRowSeat(_activeSeat, -1) != null;
+    final hasFurther =
+        widget.controller.adjacentRowSeat(_activeSeat, 1) != null;
 
     return Container(
-      padding: EdgeInsets.fromLTRB(12, compact ? 8 : 11, 12, compact ? 8 : 11),
+      padding: EdgeInsets.fromLTRB(12, compact ? 7 : 10, 12, compact ? 8 : 10),
       decoration: BoxDecoration(
-        color: const Color(0xDE131517),
+        color: const Color(0xE2121418),
         border: Border.all(color: Colors.white24),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Metrics + Drag Hint.
+          // Quick 1-tap 3D Zone Teleport strip + Context hint (zero clipping).
           Wrap(
-            spacing: 12,
-            runSpacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
             alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 5,
             children: [
-              Wrap(
-                spacing: 12,
-                runSpacing: 4,
+              Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  _MetricChip(
-                    label: 'KHOẢNG CÁCH',
-                    value: '${profile.distanceMeters.toStringAsFixed(1)} m',
-                  ),
-                  _MetricChip(
-                    label: 'GÓC NHÌN',
-                    value: '${profile.horizontalAngleDeg.round()}°',
-                  ),
-                  _MetricChip(
-                    label: 'CAO ĐỘ',
-                    value: '+${profile.elevationMeters.toStringAsFixed(1)} m',
-                  ),
-                  _MetricChip(
-                    label: 'GIÁ VÉ',
-                    value: money(_activeSeat.price),
-                    accent: true,
-                  ),
+                  for (final z in SeatZone.values)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: InkWell(
+                        key: ValueKey('zone-3d-${z.name}'),
+                        onTap: () => _teleportToZone(z),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: _activeSeat.zone == z
+                                ? AppColors.zone(z)
+                                : const Color(0xFF1F2229),
+                            border: Border.all(
+                              color: _activeSeat.zone == z
+                                  ? AppColors.paper
+                                  : Colors.white24,
+                            ),
+                          ),
+                          child: Text(
+                            z.label,
+                            style: const TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.paper,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                 ],
               ),
               Text(
                 _compareMode
-                    ? 'So sánh góc nhìn 2 vị trí đã chọn'
-                    : (_mode == ArenaCameraMode.seatPov
-                        ? 'Kéo để xoay đầu nhìn quanh'
-                        : 'Kéo để xoay 360° sân vận động'),
+                    ? 'Kéo xoay đồng bộ 2 góc nhìn'
+                    : switch (_mode) {
+                        ArenaCameraMode.seatPov =>
+                          'Kéo xoay · Chạm ghế bay tới',
+                        ArenaCameraMode.orbit =>
+                          'Xoay 360° · Chạm ghế ngồi vào',
+                        ArenaCameraMode.tour => 'Đang bay · Chạm để tự lái',
+                      },
                 style: TextStyle(
-                  fontSize: 10.5,
-                  color: AppColors.paper.withAlpha(160),
+                  fontSize: 10,
+                  color: AppColors.paper.withAlpha(175),
                 ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          // Real geometric sightline telemetry.
+          Wrap(
+            spacing: 12,
+            runSpacing: 4,
+            children: [
+              _MetricChip(
+                label: 'KHOẢNG CÁCH',
+                value: '${profile.distanceMeters.toStringAsFixed(1)} m',
+              ),
+              _MetricChip(
+                label: 'GÓC NHÌN',
+                value: '${profile.horizontalAngleDeg.round()}°',
+              ),
+              _MetricChip(
+                label: 'CAO ĐỘ',
+                value: '+${profile.elevationMeters.toStringAsFixed(1)} m',
+              ),
+              _MetricChip(
+                label: 'GIÁ VÉ',
+                value: money(_activeSeat.price),
+                accent: true,
               ),
             ],
           ),
@@ -718,14 +955,14 @@ class _SeatView3DScreenState extends State<SeatView3DScreen>
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 11,
+                fontSize: 10.5,
                 color: AppColors.paper.withAlpha(205),
                 height: 1.25,
               ),
             ),
           ],
           const SizedBox(height: 8),
-          // Seat hopping + Select/Deselect CTA.
+          // 4-way seat walk (< > ▲ ▼) + Instant Book/Toggle CTA.
           Row(
             children: [
               _HopButton(
@@ -733,15 +970,31 @@ class _SeatView3DScreenState extends State<SeatView3DScreen>
                 icon: Icons.chevron_left_rounded,
                 enabled: hasLeft,
                 tooltip: 'Ghế bên trái',
-                onTap: () => _hopSeat(-1),
+                onTap: () => _hopCol(-1),
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 4),
               _HopButton(
                 key: const Key('hop-seat-next'),
                 icon: Icons.chevron_right_rounded,
                 enabled: hasRight,
                 tooltip: 'Ghế bên phải',
-                onTap: () => _hopSeat(1),
+                onTap: () => _hopCol(1),
+              ),
+              const SizedBox(width: 4),
+              _HopButton(
+                key: const Key('hop-row-forward'),
+                icon: Icons.keyboard_arrow_up_rounded,
+                enabled: hasCloser,
+                tooltip: 'Tiến gần sân khấu',
+                onTap: () => _hopRow(-1),
+              ),
+              const SizedBox(width: 4),
+              _HopButton(
+                key: const Key('hop-row-back'),
+                icon: Icons.keyboard_arrow_down_rounded,
+                enabled: hasFurther,
+                tooltip: 'Lùi lên hàng cao hơn',
+                onTap: () => _hopRow(1),
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -758,7 +1011,7 @@ class _SeatView3DScreenState extends State<SeatView3DScreen>
                         : Colors.white60,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 10,
-                      vertical: 11,
+                      vertical: 10,
                     ),
                   ),
                   onPressed: _toggleSelectActive,
@@ -771,18 +1024,19 @@ class _SeatView3DScreenState extends State<SeatView3DScreen>
                             : (canSelect
                                 ? Icons.add_circle_outline_rounded
                                 : Icons.block_rounded),
-                        size: 17,
+                        size: 16,
                       ),
-                      const SizedBox(width: 6),
+                      const SizedBox(width: 5),
                       Flexible(
                         child: Text(
                           isSelected
-                              ? 'Đã chọn ${_activeSeat.id} · Bỏ'
+                              ? 'Đã chọn · Bỏ'
                               : (canSelect
                                   ? 'Chọn ${_activeSeat.id}'
-                                  : '${_activeSeat.id} · ${status.label}'),
+                                  : status.label),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12.5),
                         ),
                       ),
                     ],
@@ -795,6 +1049,85 @@ class _SeatView3DScreenState extends State<SeatView3DScreen>
       ),
     );
   }
+}
+
+/// Live compact 2D stadium radar showing current seat & real-time 3D FOV cone.
+class _ArenaRadarPainter extends CustomPainter {
+  _ArenaRadarPainter({
+    required this.controller,
+    required this.activeSeat,
+    required this.cameraYaw,
+    required this.isOrbit,
+  });
+
+  final MapController controller;
+  final Seat activeSeat;
+  final double cameraYaw;
+  final bool isOrbit;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final sx = size.width / MockVenue.size.width;
+    final sy = size.height / MockVenue.size.height;
+    final p = Paint();
+
+    // Stage bar at top.
+    p.color = AppColors.primary;
+    canvas.drawRect(
+      Rect.fromLTWH(
+        MockVenue.stage.left * sx,
+        MockVenue.stage.top * sy + 2,
+        MockVenue.stage.width * sx,
+        4.0,
+      ),
+      p,
+    );
+
+    // 3 zone silhouettes.
+    for (final s in MockVenue.sections) {
+      p.color = AppColors.zone(s.zone).withAlpha(85);
+      canvas.drawRect(
+        Rect.fromLTWH(
+          s.bounds.left * sx,
+          s.bounds.top * sy,
+          s.bounds.width * sx,
+          s.bounds.height * sy,
+        ),
+        p,
+      );
+    }
+
+    // Active seat dot + live rotating FOV viewing cone!
+    final center = Offset(
+      activeSeat.rect.center.dx * sx,
+      activeSeat.rect.center.dy * sy,
+    );
+    if (!isOrbit) {
+      final dirAngle = -math.pi / 2 + cameraYaw;
+      final cone = Path()
+        ..moveTo(center.dx, center.dy)
+        ..lineTo(
+          center.dx + math.cos(dirAngle - 0.45) * 22,
+          center.dy + math.sin(dirAngle - 0.45) * 22,
+        )
+        ..lineTo(
+          center.dx + math.cos(dirAngle + 0.45) * 22,
+          center.dy + math.sin(dirAngle + 0.45) * 22,
+        )
+        ..close();
+      p.color = AppColors.primary.withAlpha(72);
+      canvas.drawPath(cone, p);
+    }
+
+    p.color = AppColors.primary;
+    canvas.drawCircle(center, 3.2, p);
+  }
+
+  @override
+  bool shouldRepaint(_ArenaRadarPainter old) =>
+      old.activeSeat != activeSeat ||
+      old.cameraYaw != cameraYaw ||
+      old.isOrbit != isOrbit;
 }
 
 class _GlassIconButton extends StatelessWidget {
@@ -911,7 +1244,7 @@ class _MetricChip extends StatelessWidget {
           Text(
             value,
             style: monoStyle.copyWith(
-              fontSize: 12,
+              fontSize: 11.5,
               fontWeight: FontWeight.w700,
               color: accent ? AppColors.primary : AppColors.paper,
             ),
@@ -942,8 +1275,8 @@ class _HopButton extends StatelessWidget {
           child: Tooltip(
             message: tooltip,
             child: Container(
-              width: 44,
-              height: 44,
+              width: 36,
+              height: 40,
               decoration: BoxDecoration(
                 border: Border.all(
                   color: enabled ? Colors.white30 : Colors.white12,
@@ -952,7 +1285,7 @@ class _HopButton extends StatelessWidget {
               child: Icon(
                 icon,
                 color: enabled ? AppColors.paper : Colors.white24,
-                size: 22,
+                size: 20,
               ),
             ),
           ),

@@ -22,7 +22,7 @@ class MapCanvas extends StatefulWidget {
   final MapController controller;
   final void Function(double scale, Offset offset) onAnimate;
   final VoidCallback onInteractionStart;
-  final ValueChanged<Seat>? onOpen3D;
+  final void Function(Seat seat, {bool startInOrbit})? onOpen3D;
 
   @override
   State<MapCanvas> createState() => _MapCanvasState();
@@ -215,10 +215,10 @@ class _MapCanvasState extends State<MapCanvas>
                   ),
                 ),
 
-                // Quick 1-tap 3D Seat View chip floating cleanly at top-right of canvas.
-                if (widget.onOpen3D != null &&
-                    candidate != null &&
-                    height > 150)
+                // Always-discoverable 1-tap 3D entry pill at top-right of canvas:
+                // dives into Seat POV when a seat is focused/selected, or opens
+                // 360° Arena Orbit directly when exploring before picking!
+                if (widget.onOpen3D != null && height > 140)
                   Positioned(
                     top: 8,
                     right: 10,
@@ -229,7 +229,14 @@ class _MapCanvasState extends State<MapCanvas>
                         key: const Key('open-3d-canvas'),
                         onTap: () {
                           HapticFeedback.selectionClick();
-                          widget.onOpen3D!(candidate);
+                          if (candidate != null) {
+                            widget.onOpen3D!(candidate, startInOrbit: false);
+                          } else {
+                            widget.onOpen3D!(
+                              c.showcaseSeatForZone(SeatZone.vip),
+                              startInOrbit: true,
+                            );
+                          }
                         },
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
@@ -246,7 +253,9 @@ class _MapCanvasState extends State<MapCanvas>
                               ),
                               const SizedBox(width: 6),
                               Text(
-                                '3D · ${candidate.id}',
+                                candidate != null
+                                    ? '3D · ${candidate.id}'
+                                    : 'Khám phá 3D',
                                 style: monoStyle.copyWith(
                                   color: AppColors.paper,
                                   fontSize: 11,

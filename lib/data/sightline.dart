@@ -189,11 +189,11 @@ class SightlineAnalyzer {
 
     final summary = switch (seat.zone) {
       SeatZone.standing =>
-        'Cách sân khấu ${distance.toStringAsFixed(1)} m, đứng thẳng sàn nhìn lên giàn đèn.',
+        'Sát rào chắn sàn đứng · cảm nhận trọn sàn catwalk & giàn đèn.',
       SeatZone.vip =>
-        'Cách ${distance.toStringAsFixed(1)} m, cao độ +${eye.y.toStringAsFixed(1)} m — nhìn trọn sân khấu không khuất.',
+        'Khán đài nâng tầm nhìn vàng · nhìn trọn sân khấu không khuất.',
       SeatZone.standard =>
-        'Cách ${distance.toStringAsFixed(1)} m, khán đài cao +${eye.y.toStringAsFixed(1)} m — bao quát toàn bộ biển đèn.',
+        'Khán đài trên cao · bao quát trọn sân khấu & biển đèn khán giả.',
     };
 
     return SightlineProfile(

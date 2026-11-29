@@ -97,6 +97,50 @@ void main() {
       expect(targetProj!.offset.dx, closeTo(200, 1.0));
       expect(targetProj.offset.dy, closeTo(350, 1.0));
     });
+
+    test('3D raycast pickSeat hits projected seats and drone tour stays valid',
+        () {
+      final seats = MockVenue.generate();
+      final vip = seats.firstWhere((s) => s.id == 'VP-C05');
+      const viewport = Size(400, 720);
+      final orbit = Camera3D.orbit(
+        target: const Vec3(0, 3.2, 16.0),
+        distance: 52,
+        azimuth: 0.35,
+        elevation: 0.45,
+      );
+      final pos = VenueGeometry3D.seatFloorPosition(vip);
+      final proj =
+          orbit.projectPoint(Vec3(pos.x, pos.y + 0.68, pos.z), viewport);
+      expect(proj, isNotNull);
+      final picked = orbit.pickSeat(
+        tapPoint: proj!.offset,
+        viewport: viewport,
+        seats: seats,
+      );
+      expect(picked, isNotNull);
+      expect(picked!.id, vip.id);
+
+      // Guided drone tour produces finite non-underground cameras along loop.
+      for (var step = 0; step < 12; step++) {
+        final cam = Camera3D.tourAt(step / 12.0, anchorSeat: vip);
+        expect(cam.position.y, greaterThanOrEqualTo(1.8));
+        expect(cam.yaw.isFinite && cam.pitch.isFinite, isTrue);
+      }
+    });
+
+    test('4-way adjacentRowSeat walks cleanly across rows and zone boundaries',
+        () {
+      final map = MapController();
+      addTearDown(map.dispose);
+      final vipFront = map.seatById('VP-A05')!;
+      final toStanding = map.adjacentRowSeat(vipFront, -1);
+      final toVipRowB = map.adjacentRowSeat(vipFront, 1);
+      expect(toStanding?.zone, SeatZone.standing);
+      expect(toVipRowB?.id, 'VP-B05');
+      expect(
+          map.showcaseSeatForZone(SeatZone.standard).zone, SeatZone.standard);
+    });
   });
 
   group('Sightline analyzer & Smart group finder', () {
@@ -241,8 +285,13 @@ void main() {
       expect(find.byKey(const Key('seat-view-3d-screen')), findsOneWidget);
       expect(find.byKey(const Key('arena-3d-canvas')), findsOneWidget);
 
-      // Switch to Orbit mode, then Compare 2 Seats, then Encore atmosphere.
+      // Switch to Orbit mode, Tour mode, Compare 2 Seats, then Encore atmosphere.
       await tester.tap(find.byKey(const ValueKey('mode-orbit')));
+      await tester.pumpAndSettle();
+      final tourBtn = find.byKey(const ValueKey('mode-tour'));
+      await tester.ensureVisible(tourBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(tourBtn);
       await tester.pumpAndSettle();
       final compareBtn = find.byKey(const Key('compare-seats-3d'));
       await tester.ensureVisible(compareBtn);
@@ -255,15 +304,25 @@ void main() {
       await tester.tap(encoreBtn);
       await tester.pumpAndSettle();
 
-      // Switch back to POV, hop to neighbor, toggle seat & verify sync.
+      // Switch back to POV, test 4-way row hop & zone teleport, toggle seat & verify sync.
       final povBtn = find.byKey(const ValueKey('mode-seatPov'));
       await tester.ensureVisible(povBtn);
       await tester.pumpAndSettle();
       await tester.tap(povBtn);
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('hop-row-back')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('hop-row-forward')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('toggle-seat-3d')));
       await tester.pumpAndSettle();
       expect(map.selectedIds, hasLength(1));
+
+      // Verify radar compass toggles mode cleanly.
+      await tester.tap(find.byKey(const Key('radar-3d-compass')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('zone-3d-standard')));
+      await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const Key('close-3d-view')));
       await tester.pumpAndSettle();

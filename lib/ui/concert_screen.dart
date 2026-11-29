@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../data/seat.dart';
+import '../render3d/arena_painter3d.dart';
 import '../render3d/seat_view_3d_screen.dart';
 import '../state/map_controller.dart';
 import 'app_theme.dart';
@@ -65,9 +66,15 @@ class _ConcertScreenState extends State<ConcertScreen>
     _animateTo(target.scale, target.offset);
   }
 
-  void _open3D(Seat seat) {
+  void _open3D(Seat seat, {bool startInOrbit = false}) {
     _animation.stop();
-    openSeatView3D(context, controller: _map, initialSeat: seat);
+    openSeatView3D(
+      context,
+      controller: _map,
+      initialSeat: seat,
+      initialMode:
+          startInOrbit ? ArenaCameraMode.orbit : ArenaCameraMode.seatPov,
+    );
   }
 
   @override
