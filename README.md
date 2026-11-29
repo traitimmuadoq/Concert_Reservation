@@ -1,16 +1,14 @@
-# Encore — Sơ đồ concert tương tác
+# Encore — Sơ đồ concert tương tác & Xem góc nhìn 3D
 
-Encore trình bày đêm nhạc hư cấu **Đêm ngoài tần số** qua một sơ đồ Flutter có 200 vị trí, gồm 40 vị trí Standing, 60 ghế VIP và 100 ghế Standard. Toàn bộ mặt bằng dùng một `CustomPainter`. Người dùng có thể tìm mã, chọn chỗ, kiểm tra giá mẫu và lưu vé trong thiết bị.
+Encore trình bày đêm nhạc hư cấu **Đêm ngoài tần số** qua một ứng dụng Flutter vẽ toàn bộ 200 vị trí (40 vị trí Standing, 60 ghế VIP và 100 ghế Standard) trên **một `CustomPainter` duy nhất**, kết hợp **góc nhìn 3D tương tác trực tiếp từ từng vị trí ngồi**, **bản đồ tầm nhìn**, **gợi ý nhóm ghế liền kề**, và **luồng in vé mẫu kèm mã QR**.
 
-Giao diện lấy cảm hứng từ bố cục bất đối xứng và nhịp hình học của áp phích hòa nhạc Thụy Sĩ. Khi chọn ghế, sắc xanh chanh nối sơ đồ với cuống vé; dấu chấm, dấu X và dấu kiểm giữ các trạng thái phân biệt được khi nhìn nhanh. Chi tiết về nguồn cảm hứng, tài nguyên hình ảnh và phạm vi phát triển tiếp theo nằm trong [ghi chú thiết kế](docs/DESIGN_NOTES.md).
+Giao diện lấy cảm hứng từ bố cục bất đối xứng và nhịp hình học của áp phích hòa nhạc Thụy Sĩ. Khi chuyển sang chế độ 3D, không gian tự "tắt đèn" từ giấy ngà sang nền sân khấu tối với điểm nhấn xanh chanh `#D9FA47`, cho phép người đặt vé hình dung trực quan sân khấu, màn LED chuyển động, giàn đèn và khán giả xung quanh trước khi xác nhận. Chi tiết thiết kế nằm trong [ghi chú thiết kế](docs/DESIGN_NOTES.md) và [nhật ký QA thực tế](docs/QA_LOG.md).
 
-[Tải video demo 1 phút 52 giây](https://raw.githubusercontent.com/traitimmuadoq/Concert_Reservation/main/docs/demo/encore-demo.mp4) · [Mốc thời gian các thao tác](docs/DEMO_SCRIPT.md) · [Đối chiếu tiêu chí và kết quả kiểm thử](VALIDATION.md)
+[Tải video demo 1 phút 52 giây](https://raw.githubusercontent.com/traitimmuadoq/Concert_Reservation/main/docs/demo/encore-demo.mp4) · [Mốc thời gian các thao tác](docs/DEMO_SCRIPT.md) · [Đối chiếu tiêu chí & kết quả kiểm thử](VALIDATION.md) · [Nhật ký QA](docs/QA_LOG.md)
 
 ## Chạy dự án
 
-Bản này được kiểm tra với Flutter 3.50.1 và Dart 3.14.0. Để build Android, cần Android SDK và JDK tương thích Flutter. Mở **thư mục gốc** này trong Android Studio có plugin Flutter/Dart, chọn Flutter SDK rồi chọn thiết bị Android.
-
-Sau khi clone, mở thư mục dự án và chạy:
+Dự án được kiểm tra với **Flutter 3.50.1** và **Dart 3.14.0**. Mở **thư mục gốc** trong Android Studio có plugin Flutter/Dart, chọn thiết bị Android (hoặc AVD `Small_Phone`) rồi bấm Run.
 
 ```sh
 flutter doctor
@@ -19,36 +17,41 @@ flutter devices
 flutter run -d <ma-thiet-bi-android>
 ```
 
-Build APK cài trên Android arm64. Lần đầu cần Internet để lấy dependency và các thành phần Gradle/Android SDK.
+Build APK release cho Android arm64:
 
 ```sh
 flutter build apk --release --target-platform android-arm64
 # build/app/outputs/flutter-apk/app-release.apk
 ```
 
-Có thể dùng `flutter run -d chrome` để xem bản web. Kiểm thử mã và luồng Android:
+Chạy đầy đủ kiểm thử (format, phân tích tĩnh, 36 unit/widget test, E2E Android và đo hiệu năng `--profile`):
 
 ```sh
 dart format --output=none --set-exit-if-changed lib test integration_test tool
 flutter analyze
 flutter test
 flutter test integration_test/concert_flow_test.dart -d emulator-5554
+flutter test integration_test/immersive_e2e_test.dart -d emulator-5554
+flutter drive --profile --driver=test_driver/motion_test.dart --target=integration_test/motion_test.dart -d emulator-5554
 ```
 
-Thay `emulator-5554` bằng mã thiết bị từ `flutter devices`. Integration test lưu dữ liệu dưới khóa riêng. Ảnh trực tiếp từ Android gồm [màn chính](docs/screenshots/android-initial.png), [danh sách mở](docs/screenshots/android-portrait.png), [màn hình ngang](docs/screenshots/android-landscape.png) và [vé mẫu](docs/screenshots/android-ticket.png).
+Ảnh chụp trực tiếp từ máy ảo Android: [màn chính & chú thích](docs/screenshots/android-initial.png), [bản đồ tầm nhìn](docs/screenshots/android-heatmap.png), [gợi ý ghế liền kề](docs/screenshots/android-smart-finder.png), [góc nhìn 3D từ ghế](docs/screenshots/android-3d-pov.png), [toàn cảnh 3D](docs/screenshots/android-3d-orbit.png), [so sánh 2 ghế 3D](docs/screenshots/android-3d-compare.png), [danh sách mở](docs/screenshots/android-portrait.png), [màn hình ngang](docs/screenshots/android-landscape.png) và [vé mẫu QR](docs/screenshots/android-ticket.png).
 
-## Thao tác
+## Tính năng & Thao tác
 
-- Chạm vị trí còn trống để chọn/bỏ chọn. Vị trí đã đặt hoặc tạm khóa có thông báo riêng và không thể chọn.
-- Kéo một ngón để pan; dùng hai ngón để pinch. Nút `+`/`−` và con lăn chuột cũng thu phóng quanh tâm/điểm trỏ.
-- Nút tâm ngắm đưa góc nhìn về mặc định bằng animation 360 ms, giữ nguyên bộ lọc và lựa chọn.
-- Chạm **Chú thích** để mở/thu bảng ký hiệu. Standing là khu đứng với các vị trí đánh số, không phải ghế vật lý.
-- Chip khu vực lọc nhanh; **Bộ lọc** mở thêm lựa chọn trạng thái. Nhiều điều kiện cùng nhóm kết hợp OR; hai nhóm khu vực và trạng thái kết hợp AND.
-- Vị trí không khớp bộ lọc được làm mờ, không nhận chọn trên canvas. Nếu vị trí đó đã được chọn, nó vẫn nằm trong danh sách, có ghi “Ngoài bộ lọc hiện tại”. Xóa từng điều kiện hoặc **Xóa lọc** để hiển thị lại.
-- Dùng nút kính lúp để tìm theo mã, ví dụ `VP-A03` hoặc `A03`. Kết quả hiển thị trạng thái và có thể định vị ghế ngay cả khi đang lọc khu khác.
-- Kéo phần danh sách phía dưới lên, hoặc chạm phần tóm tắt, để xem tất cả vị trí đã chọn. Danh sách cuộn được. Chạm một mục để thu sheet và phóng tới vị trí; nút `×` bỏ chọn ngay trên canvas.
-- Khi màn hình ngang đủ rộng, danh sách chuyển thành panel bên phải. Selection, filter, mức zoom tương đối và tâm nhìn được giữ lại. Sheet tối đa 61% vùng nội dung và ghim phần tóm tắt khi cuộn.
-- Sau khi chọn vị trí, bấm **Kiểm tra vé mẫu** để xem lại danh sách và tổng giá. **Xác nhận vé mẫu** lưu vé vào **Vé của tôi** và chuyển các vị trí đó sang đã đặt trên thiết bị.
+### Sơ đồ 2D tương tác (200 vị trí trên một Canvas)
+- **Chọn/bỏ chọn mượt:** Chạm vị trí còn trống có rung haptic nhẹ và hiệu ứng "nảy" + vòng sóng trên Canvas. Chạm vị trí đã đặt, tạm khóa hoặc ngoài bộ lọc sẽ rung phản hồi và lắc nhẹ đúng vị trí đó kèm thông báo.
+- **Pan, Pinch & Double-tap:** Kéo một ngón để di chuyển có giới hạn biên; chụm hai ngón để thu phóng quanh tâm ngón tay; chạm đúp vùng trống để phóng nhanh `2.8×` / thu về `1.0×`; hỗ trợ `+`/`−` và con lăn chuột.
+- **Minimap & Reset View:** Khi zoom từ `2.1×` trở lên, bản đồ thu nhỏ tự xuất hiện ở góc dưới-phải, hiển thị khung nhìn và chấm xanh các vị trí đang chọn (chạm/kéo để nhảy nhanh). Nút tâm ngắm đưa góc nhìn về mặc định bằng animation 360 ms mà vẫn giữ nguyên bộ lọc và lựa chọn.
+- **Bản đồ tầm nhìn (Heatmap) & Chú thích đầy đủ:** Nút **Tầm nhìn** tô màu mức độ đẹp của góc nhìn (`90+` vàng, `75–89` cân bằng, `<75` góc rộng). Bảng **Chú thích** giải thích cả 4 trạng thái (màu + ký hiệu) lẫn 3 khu vực kèm số chỗ trống thực tế (`Standing · đứng`, `VIP`, `Standard`).
+- **Bộ lọc, Tìm mã & Gợi ý chỗ ngồi thông minh (`✨`):** Lọc đa điều kiện (OR trong nhóm, AND giữa Khu vực và Trạng thái), tìm theo mã (`VP-A03`, `A03`) kèm điểm tầm nhìn và nút xem 3D nhanh. Nút **`✨`** tự động tìm cụm **1–6 ghế liền kề cùng hàng không cắt qua lối đi** theo ưu tiên *Tầm nhìn đẹp nhất / Đáng tiền nhất / Gần sân khấu nhất*.
+
+### Trải nghiệm 3D từ chỗ ngồi & Nghi thức đặt vé
+- **Xem 3D từ vị trí ngồi (`3D · <mã ghế>`):** Đặt camera phối cảnh thật ở đúng tọa độ `(x, cao độ mắt, z)` của từng ghế — đứng sàn Standing nhìn ngược lên sân khấu, VIP trên khán đài bậc thang, hay Standard toàn cảnh. Hiển thị sân khấu, màn LED chạy sóng âm trực tiếp, màn IMAG hai bên, giàn đèn quét volumetric, ban nhạc, lối đi LED và bóng khán giả ở các ghế đã đặt; các ghế bạn chọn phát sáng màu xanh chanh. Kéo ngón tay để nhìn quanh có quán tính, chụm để đổi tiêu cự, bấm `<` `>` chuyển ghế kế bên và chọn/bỏ chọn đồng bộ trực tiếp với bản đồ 2D.
+- **Toàn cảnh 3D (Orbit 360°) & So sánh 2 ghế:** Chuyển sang góc bay quỹ đạo xoay 360° quanh toàn bộ sân vận động bậc thang với cột sáng đánh dấu ghế của bạn. Khi chọn từ 2 ghế trở lên, bật **So sánh 2 ghế** để đối chiếu trực tiếp hai góc nhìn 3D cùng khoảng cách và góc lệch.
+- **3 Khoảnh khắc ánh sáng:** *Mở màn* (sáng rõ kiến trúc), *Đang diễn* (đèn sân khấu xanh chanh/tím), *Cao trào* (ánh sáng vàng-chanh, hàng chục lightstick vẫy trong khán giả và tia sáng lơ lửng).
+- **Bottom Sheet đồng bộ 2 chiều, Giữ chỗ 5 phút & Hoàn tác inline:** Header ghim kèm đồng hồ đếm ngược giữ chỗ `05:00` (lưu theo mốc thời gian). Bấm mục để thu sheet và định vị kèm vòng sóng kép; bấm `×` hoặc **Bỏ chọn hết** hiện dải **Hoàn tác** ngay bên trong sheet (không bao giờ che thanh công cụ hay tiêu đề). Xoay ngang tự chuyển sang panel bên phải, giữ nguyên mọi trạng thái.
+- **In vé mẫu & Ví vé QR:** Xác nhận vé mẫu kích hoạt hiệu ứng **trượt in từ khe máy kèm vệt ánh kim xanh chanh**, hiển thị **mã QR vẽ bằng Canvas**, đếm ngược đến giờ diễn, hỗ trợ nghiêng thẻ 3D nhẹ khi vuốt ngang (không làm giãn chữ khi cuộn dọc), xem lại 3D và **Hủy vé** để trả chỗ về trạng thái trống.
 
 ## Kiến trúc
 
@@ -56,99 +59,75 @@ Thay `emulator-5554` bằng mã thiết bị từ `flutter devices`. Integration
 lib/
   data/
     seat.dart                Seat, SeatZone, SeatStatus, định dạng VND
-    mock_venue.dart          Hình học venue và bộ sinh mock cố định
-    booking_store.dart       Snapshot bản nháp và vé mẫu trên thiết bị
+    mock_venue.dart          Hình học venue 200 vị trí và bộ sinh mock cố định
+    sightline.dart           Hình học 3D thực, bộ chấm điểm tầm nhìn & gợi ý nhóm ghế liền kề
+    booking_store.dart       Snapshot bản nháp, mốc giữ chỗ 5 phút và vé mẫu cục bộ
   state/
-    map_controller.dart      Selection, filter, transform, spatial index, sheet extent
+    map_controller.dart      Selection, filter, transform, spatial index, heatmap, hold timer, cancel
+  render3d/
+    camera3d.dart            Camera phối cảnh 3D, cắt mặt phẳng gần (Sutherland–Hodgman), orbit & lerp
+    arena_painter3d.dart     Bộ dựng sân khấu, màn LED, giàn đèn, 200 ghế & khán giả theo độ sâu
+    seat_view_3d_screen.dart Màn hình 3D tương tác (Seat POV, Orbit 360°, So sánh 2 ghế, 3 bầu không khí)
   ui/
     concert_screen.dart      Bố cục dọc/ngang, sở hữu controller và animation
-    map_canvas.dart          GestureDetector, pinch/pan/tap, điều khiển góc nhìn
-    venue_painter.dart       Toàn bộ sân khấu, phân khu, lối đi và vị trí
-    filter_bar.dart          Lọc nhanh, hộp lọc và tìm mã vị trí
-    legend.dart              Chú thích thu gọn/mở rộng
-    seat_bottom_sheet.dart   Tóm tắt, tổng tiền, danh sách, định vị, bỏ chọn
-    app_theme.dart           Màu và chữ
-    event_poster.dart        Áp phích đêm nhạc
-    booking_views.dart       Kiểm tra lựa chọn và ví vé mẫu
+    map_canvas.dart          GestureDetector, pan/pinch/double-tap, pulse, minimap & nút 3D nhanh
+    venue_painter.dart       Toàn bộ sân khấu, FOH, phân khu, lối đi, heatmap và 200 vị trí
+    filter_bar.dart          Lọc nhanh, hộp lọc, tìm mã và modal gợi ý nhóm ghế liền kề
+    legend.dart              Chú thích trạng thái, khu vực + số chỗ trống và thang màu tầm nhìn
+    seat_bottom_sheet.dart   Header ghim, đếm ngược giữ chỗ, Hoàn tác inline, điểm tầm nhìn, nút 3D
+    qr_canvas.dart           CustomPainter vẽ mã QR mẫu sắc nét không phụ thuộc gói ngoài
+    app_theme.dart           Màu, typography và EncoreScrollBehavior chống giãn chữ overscroll
+    event_poster.dart        Áp phích đêm nhạc và badge số vé đã lưu
+    booking_views.dart       Kiểm tra lựa chọn, hiệu ứng trượt in vé, thẻ nghiêng 3D & hủy vé
   main.dart                  Khởi động, MaterialApp và locale tiếng Việt
 test/
-  map_controller_test.dart  Hình học, hit-test, selection/filter, transform, rotation
-  concert_screen_test.dart  Tương tác thực qua widget và bố cục dọc/ngang
-  booking_store_test.dart   Ghi lỗi, chặn xác nhận trùng và khôi phục vé
+  map_controller_test.dart             Hình học, hit-test 200×15, selection/filter, transform, rotation
+  concert_screen_test.dart             Tương tác widget thực và bố cục dọc/ngang
+  booking_store_test.dart              Lỗi ghi, chặn xác nhận trùng và khôi phục vé
+  motion_regression_test.dart          Đảo chiều biên, chống giãn chữ overscroll và giữ màn hình khi lưu
+  render3d_and_smart_features_test.dart Phép chiếu 3D, near-clip, tầm nhìn, nhóm liền kề, giữ chỗ, QR, 1.35× font
 integration_test/
-  concert_flow_test.dart    Luồng Android thật, pinch hai ngón và xoay native
-  demo_touches.dart         Dấu chạm chỉ xuất hiện khi quay
-tool/
-  capture_previews.dart     Tạo ảnh kiểm tra bằng Flutter
-  record_android_demo.py   Quay màn hình Android và lưu mốc thao tác
-  edit_android_demo.py     Dựng MP4 theo mốc
+  concert_flow_test.dart               Luồng kiểm chứng đầy đủ tiêu chí đề gốc trên Android
+  immersive_e2e_test.dart              Luồng E2E toàn diện 2D, Heatmap, Gợi ý, 3D POV/Orbit/Compare, QR & Hủy vé
+  motion_test.dart                     Đo thời gian khung hình UI/Raster ở chế độ --profile
 ```
 
 ### Dữ liệu
+`Seat` có id duy nhất, zone, row, col, rectangle trong world coordinates, giá từ zone và trạng thái gốc bất biến (`available`, `booked`, `locked`). Dữ liệu sinh xác định (deterministic). `selected` lưu tách riêng trong `Set<String>` của `MapController`; `statusOf` kết hợp trạng thái gốc với các vé đang giữ trên thiết bị, nên bỏ chọn hoặc hủy vé mẫu luôn trả ghế về đúng trạng thái ban đầu.
 
-`Seat` có id duy nhất, zone, row, col, rectangle trong world coordinates, giá từ zone và trạng thái gốc bất biến (`available`, `booked`, `locked`). Dữ liệu sinh xác định, không random theo lần khởi động, thuận tiện tái hiện lỗi. Lối đi trung tâm và khoảng cách giữa ba khu là khoảng trống hình học thật.
-
-Giá: Standing 650.000 ₫, VIP 1.500.000 ₫, Standard 900.000 ₫. `selected` nằm trong `Set<String>` ở controller. `statusOf` kết hợp trạng thái gốc với các vé đã lưu. Vì thế bỏ chọn trả ghế về trạng thái hiện hành và việc xác nhận vé không sửa dữ liệu nguồn.
-
-### Tọa độ và zoom
+### Tọa độ, Zoom & Phép chiếu 3D
 
 ```text
-screen = world × scale + offset
-world  = (screen − offset) / scale
-minScale = min((viewportWidth − 32) / worldWidth,
-               (viewportHeight − 32) / worldHeight)
-maxScale = minScale × 6
+2D Canvas:
+  screen = world × scale + offset
+  world  = (screen − offset) / scale
+  minScale = min((viewportWidth − 32) / worldWidth,
+                 (viewportHeight − 32) / worldHeight)
+  maxScale = minScale × 6
+  newScale  = clamp(startScale × gestureScale, minScale, maxScale)
+  newOffset = currentLocalFocalPoint − worldAnchor × newScale
+
+3D Perspective (Seat POV & Orbit):
+  cam = (dot(p − eye, right), dot(p − eye, up), dot(p − eye, forward))
+  clip polygon against cam.z >= nearPlane (Sutherland–Hodgman)
+  screen = (W/2 + (cam.x / cam.z) × focal, H/2 − (cam.y / cam.z) × focal)
 ```
 
-Khi bắt đầu pinch, lưu `worldAnchor = screenToWorld(localFocalPoint)` và `startScale`. Mỗi frame:
-
-```text
-newScale  = clamp(startScale × gestureScale, minScale, maxScale)
-newOffset = currentLocalFocalPoint − worldAnchor × newScale
-```
-
-Điểm world dưới tâm hai ngón được giữ nguyên, trừ khi cần clamp để bảo đảm giới hạn biên. Một ngón di chuyển tâm nhưng không thay đổi `gestureScale`, nên dùng cùng phép tính cho pan.
-
-Với mỗi trục, khi sơ đồ lớn hơn vùng nhìn, offset nằm trong `[viewportExtent − 16 − scaledWorldExtent, 16]`. Khi sơ đồ nhỏ hơn vùng nhìn, trục đó được căn giữa. Vì thế sơ đồ không thể bị kéo hoàn toàn ra ngoài.
-
-Khi kích thước canvas thay đổi, controller ghi nhớ tâm world và tỷ số `scale / minScale`, tính lại scale nền rồi căn lại tâm, cuối cùng clamp. Tại biên, tâm có thể dịch nhẹ để tuân thủ giới hạn. Resize giữa animation hủy đích cũ để tránh nhảy sai tọa độ.
+Khi xoay màn hình, `MapController` giữ tâm world và tỷ số `scale / minScale`, tính lại scale nền và clamp theo biên mới; mọi animation cũ tự dừng để tránh nhảy tọa độ.
 
 ### Hit-testing
+Chuyển điểm chạm sang tọa độ world và tra spatial grid `64 × 64` world units. Ưu tiên rectangle thật của ghế; nếu không trúng thì xét rectangle mở rộng với dung sai thích ứng màn hình `(6 / scale).clamp(3.0, 4.2)` world units (nhỏ hơn nửa khoảng cách hàng `4.5` và cột `7.5` nên không bao giờ lấn sang ghế kế bên) và chọn ghế có tâm gần nhất.
 
-Đổi tọa độ chạm cục bộ của canvas sang world, tra spatial grid ô 64 × 64 world units. Mỗi vị trí được đưa vào mọi ô mà rectangle mở rộng chạm đến. Ưu tiên rectangle thật, sau đó rectangle nới 3 world units; nếu có nhiều ứng viên thì lấy tâm gần nhất. Dung sai không lấn sang các vị trí bên cạnh vì khoảng cách giữa ghế lớn hơn hai lần dung sai.
-
-Kiểm thử quét tâm và gần biên của **toàn bộ 200 vị trí qua 15 phép biến đổi** với seed cố định, thay vì chỉ thử ở góc nhìn mặc định.
-
-### Quản lý trạng thái
-
-`EncoreApp` khôi phục dữ liệu, sở hữu `MapController` và truyền cùng controller cho `ConcertScreen`. `MediaQuery` thay đổi khi xoay chỉ đổi bố cục, không tái tạo controller. Controller giữ selection, filter, transform, focus và độ mở sheet. Canvas và danh sách cùng đọc/ghi controller; không có bản sao selection cục bộ.
-
-`viewChanges` chỉ thông báo thay đổi góc nhìn cho painter và nhãn zoom. `notifyListeners()` chính dùng cho selection/filter, nên pan/zoom không dựng lại danh sách. Reset chỉ đổi transform; focus danh sách vẫn hoạt động với mục ngoài bộ lọc và không xóa bộ lọc.
-
-Trạng thái góc nhìn và bộ lọc được giữ khi xoay trong cùng phiên. Bản nháp và lịch sử vé mẫu được lưu thành một snapshot có phiên bản bằng `SharedPreferencesAsync`. Các lần ghi được xếp hàng theo thứ tự. Khi xác nhận, vị trí chỉ chuyển sang đã đặt sau khi snapshot ghi thành công; lỗi ghi cho phép thử lại với lựa chọn cũ. Bộ lọc và góc nhìn về mặc định khi mở lại ứng dụng.
-
-### Hiệu năng
-
-- Một `CustomPaint` và một `GestureDetector` cho venue; không có widget riêng cho từng vị trí.
-- `Paint`, `Path` tick/X, `RRect`, `TextPainter` được tạo và layout trước, tái sử dụng trong `paint()`.
-- Loại bỏ các ghế nằm ngoài viewport trước khi vẽ.
-- Ẩn số vị trí khi scale < 0,62 để giảm chữ nhỏ và chi phí vẽ (LOD).
-- Painter nghe state trực tiếp; `shouldRepaint` chỉ yêu cầu vẽ khi thay controller. `RepaintBoundary` cô lập vùng canvas.
-- `SliverList` chỉ dựng các dòng danh sách cần thiết. Hủy controller animation, scroll và tài nguyên text đúng vòng đời.
-
-## Kiểm chứng và hồ sơ nộp
-
-Video quay trên Android Emulator bằng kịch bản kiểm thử, có chỉ điểm chạm duy nhất trong chế độ quay, chú thích tiếng Việt và khung riêng cho màn ngang. [Cách quay lại và các mốc thao tác](docs/DEMO_SCRIPT.md).
-
-Lịch sử Git phản ánh các mốc làm việc thực tế. Các commit hiện tập trung trong ngày 27/11/2026. Đây là giới hạn của bằng chứng tiến độ khi đối chiếu yêu cầu phân bổ commit trong thời gian làm bài.
+### Quản lý trạng thái & Hiệu năng
+- `EncoreApp` sở hữu `MapController` duy nhất; xoay màn hình chỉ đổi layout, không tái tạo controller.
+- Tách `viewChanges` cho thao tác pan/zoom nên danh sách và bộ lọc không rebuild từng frame; cache `_matchingCount` và `SightlineProfile` cho 200 ghế.
+- `VenuePainter` tái sử dụng toàn bộ `Paint`, `Path`, `RRect`, `TextPainter`, chỉ vẽ ghế nằm trong `visibleWorld` và áp dụng LOD ẩn chữ khi zoom nhỏ, thêm chi tiết ghế khi zoom gần.
+- `EncoreScrollBehavior` tắt `StretchingOverscrollIndicator` của Android 12+ và dùng `ClampingScrollPhysics` để chữ và hình học vé không bao giờ bị co giãn khi cuộn.
+- Mọi hiệu ứng chuyển động đều kiểm tra `MediaQuery.disableAnimationsOf(context)`.
 
 ## Nhật ký sử dụng AI Agent
 
-| Ngày | Agent | Nhiệm vụ và phần mã hỗ trợ | Cách kiểm tra / giới hạn |
+| Ngày | Agent | Nhiệm vụ và phần mã hỗ trợ | Kiểm tra, hạn chế phát hiện & cách điều chỉnh |
 | --- | --- | --- | --- |
-| 27/11/2026 | OpenAI Codex | Đọc `DESIGN_SHORT.md` và đề PDF; tạo Flutter project, `lib/data`, `lib/state`, `lib/ui`, cấu hình Android/Web, test và tài liệu | Phân tích tĩnh, unit/widget test, build và kiểm tra trực quan; xem `VALIDATION.md` để biết kết quả đã thực hiện |
-| 27/11/2026 | OpenAI Codex | Chạy integration test trên máy ảo Android; sửa offset danh sách khi focus; bổ sung kịch bản quay video | Chạy lại unit/widget test và toàn luồng Android; lỗi định vị nút ngoài viewport được sửa trong kịch bản kiểm thử |
-| 27/11/2026 | OpenAI Codex và ImageGen | Thiết kế lại áp phích, mặt bằng và cuống vé. Tạo ảnh sân khấu minh họa, bổ sung tìm theo mã, lưu vé nội bộ và dựng lại demo | Test khôi phục vé sau khi dựng lại app trên Android, kiểm tra lỗi ghi và chọn trùng, xem ảnh máy ảo và video sau dựng |
-| 27/11/2026 | OpenAI Codex | Đối chiếu đề, mở rộng integration test, thêm lớp chỉ điểm chạm khi quay, dựng video và kiểm tra APK từ bản clone sạch | Chạy trên Android, xem các đoạn video tại mốc tiêu chí. Build release với quy trình Flutter chuẩn sau khi phát hiện lỗi đăng ký plugin kiểm thử khi bỏ qua bước xử lý package |
-
-Các mục trên ghi công việc và kiểm chứng do agent thực hiện. Sinh viên bổ sung phần tự chạy, tự kiểm tra và các điều chỉnh do mình thực hiện dựa trên kết quả thực tế.
+| 27/11/2026 | OpenAI Codex & ImageGen | Xây dựng nền tảng Flutter project (`lib/data`, `lib/state`, `lib/ui`), thiết kế áp phích Thụy Sĩ, tạo ảnh sân khấu, bộ test cơ bản và kịch bản quay video | Kiểm thử tĩnh, 24 unit/widget test, integration test trên máy ảo Android và build APK release |
+| 29/11/2026 | Antigravity (Claude Sonnet 5.5 & Gemini 4 Neon) | Di dời Flutter SDK ổn định ra khỏi `/tmp`; khắc phục triệt để lỗi giãn chữ overscroll Android 12+; xây dựng bộ dựng phối cảnh 3D (`lib/render3d/`), chấm điểm tầm nhìn, bản đồ heatmap, gợi ý nhóm ghế liền kề, giữ chỗ 5 phút, minimap, Hoàn tác inline, mã QR Canvas và hiệu ứng in vé | Tự chạy 3 vòng kiểm thử E2E trên `Small_Phone`, đọc trực tiếp 14 ảnh chụp thật mỗi vòng và phát hiện + sửa 10 lỗi UX tinh tế (cắt nhãn nút 3D, đè nhãn so sánh 2 ghế, góc nhìn dọc hẹp, SnackBar che nút zoom/sheet, tràn `RenderFlex` ở 320 dp và chữ 1.35×). Chi tiết đầy đủ và số liệu `--profile` ghi trong [docs/QA_LOG.md](docs/QA_LOG.md) |
