@@ -472,8 +472,7 @@ class _SeatView3DScreenState extends State<SeatView3DScreen>
                                     key: ValueKey('atmo-${atmo.name}'),
                                     label: atmo.label,
                                     active: _atmosphere == atmo,
-                                    accentWarm:
-                                        atmo == ArenaAtmosphere.encore,
+                                    accentWarm: atmo == ArenaAtmosphere.encore,
                                     onTap: () {
                                       HapticFeedback.selectionClick();
                                       setState(() => _atmosphere = atmo);
@@ -608,11 +607,11 @@ class _SeatView3DScreenState extends State<SeatView3DScreen>
             ),
             Positioned(
               left: 10,
-              bottom: 10,
+              top: 10,
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
                 decoration: BoxDecoration(
-                  color: const Color(0xD9121417),
+                  color: const Color(0xDE121417),
                   border: Border.all(color: AppColors.primary),
                 ),
                 child: Text(
@@ -630,7 +629,10 @@ class _SeatView3DScreenState extends State<SeatView3DScreen>
     }
 
     return Padding(
-      padding: const EdgeInsets.only(top: 102, bottom: 136),
+      padding: EdgeInsets.only(
+        top: 104,
+        bottom: landscape ? 118 : 168,
+      ),
       child: Flex(
         direction: landscape ? Axis.horizontal : Axis.vertical,
         children: [
@@ -697,9 +699,11 @@ class _SeatView3DScreenState extends State<SeatView3DScreen>
                 ],
               ),
               Text(
-                _mode == ArenaCameraMode.seatPov
-                    ? 'Kéo để xoay đầu nhìn quanh'
-                    : 'Kéo để xoay 360° sân vận động',
+                _compareMode
+                    ? 'So sánh góc nhìn 2 vị trí đã chọn'
+                    : (_mode == ArenaCameraMode.seatPov
+                        ? 'Kéo để xoay đầu nhìn quanh'
+                        : 'Kéo để xoay 360° sân vận động'),
                 style: TextStyle(
                   fontSize: 10.5,
                   color: AppColors.paper.withAlpha(160),
@@ -708,19 +712,19 @@ class _SeatView3DScreenState extends State<SeatView3DScreen>
             ],
           ),
           if (!compact) ...[
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
             Text(
               profile.summary,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 11.5,
-                color: AppColors.paper.withAlpha(210),
-                height: 1.3,
+                fontSize: 11,
+                color: AppColors.paper.withAlpha(205),
+                height: 1.25,
               ),
             ),
           ],
-          const SizedBox(height: 9),
+          const SizedBox(height: 8),
           // Seat hopping + Select/Deselect CTA.
           Row(
             children: [
@@ -739,7 +743,7 @@ class _SeatView3DScreenState extends State<SeatView3DScreen>
                 tooltip: 'Ghế bên phải',
                 onTap: () => _hopSeat(1),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               Expanded(
                 child: FilledButton(
                   key: const Key('toggle-seat-3d'),
@@ -753,7 +757,7 @@ class _SeatView3DScreenState extends State<SeatView3DScreen>
                         ? AppColors.ink
                         : Colors.white60,
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
+                      horizontal: 10,
                       vertical: 11,
                     ),
                   ),
@@ -767,15 +771,15 @@ class _SeatView3DScreenState extends State<SeatView3DScreen>
                             : (canSelect
                                 ? Icons.add_circle_outline_rounded
                                 : Icons.block_rounded),
-                        size: 18,
+                        size: 17,
                       ),
                       const SizedBox(width: 6),
                       Flexible(
                         child: Text(
                           isSelected
-                              ? 'Đã chọn ${_activeSeat.id} · Bấm để bỏ'
+                              ? 'Đã chọn ${_activeSeat.id} · Bỏ'
                               : (canSelect
-                                  ? 'Chọn ${_activeSeat.id} · ${money(_activeSeat.price)}'
+                                  ? 'Chọn ${_activeSeat.id}'
                                   : '${_activeSeat.id} · ${status.label}'),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,

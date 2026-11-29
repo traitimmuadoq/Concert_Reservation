@@ -60,8 +60,7 @@ class BookingSnapshot {
           tickets: tickets is List
               ? tickets.map(LocalTicket.fromJson).nonNulls.toList()
               : [],
-          holdExpiresAt:
-              rawHold is String ? DateTime.tryParse(rawHold) : null,
+          holdExpiresAt: rawHold is String ? DateTime.tryParse(rawHold) : null,
         );
       }
     } on FormatException {

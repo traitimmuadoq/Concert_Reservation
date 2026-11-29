@@ -26,6 +26,8 @@ enum ArenaCameraMode {
   final String label;
 }
 
+enum _StageRole { drummer, vocalist, guitarist }
+
 class _SeatRenderItem {
   _SeatRenderItem(this.seat, this.pos, this.depth);
   final Seat seat;
@@ -350,17 +352,22 @@ class ArenaPainter3D extends CustomPainter {
       final screenPath = _pathFrom(ledPoly.points);
       final screenBounds = screenPath.getBounds();
 
-      // Soft bloom behind LED screen.
+      // Fast radial bloom behind LED screen (zero blur-filter raster overhead).
       if (_isDark) {
+        final glowRect = screenBounds.inflate(screenBounds.width * 0.14);
         _paint
           ..style = PaintingStyle.fill
-          ..color = (atmosphere == ArenaAtmosphere.encore
-                  ? AppColors.primary
-                  : const Color(0xFF8AA8FF))
-              .withAlpha(32)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 18);
-        canvas.drawPath(screenPath, _paint);
-        _paint.maskFilter = null;
+          ..shader = RadialGradient(
+            colors: [
+              (atmosphere == ArenaAtmosphere.encore
+                      ? AppColors.primary
+                      : const Color(0xFF8AA8FF))
+                  .withAlpha(46),
+              Colors.transparent,
+            ],
+          ).createShader(glowRect);
+        canvas.drawRect(glowRect, _paint);
+        _paint.shader = null;
       }
 
       // Clipped interior of the 3D LED screen with live animated concert visuals.
@@ -400,8 +407,7 @@ class ArenaPainter3D extends CustomPainter {
       for (var i = 0; i < barCount; i++) {
         final u = (i + 0.5) / barCount;
         final xWorld = -lw + u * (lw * 2);
-        final pulse =
-            0.28 + 0.52 * (0.5 + 0.5 * math.sin(_t * 2 + i * 0.55));
+        final pulse = 0.28 + 0.52 * (0.5 + 0.5 * math.sin(_t * 2 + i * 0.55));
         final topY = lb + (lt - lb) * (0.18 + pulse * 0.68);
         final seg = camera.projectSegment(
           Vec3(xWorld, lb + 0.5, lz + 0.05),
@@ -411,12 +417,10 @@ class ArenaPainter3D extends CustomPainter {
         if (seg != null) {
           final isAccent = i % 3 == 0 || atmosphere == ArenaAtmosphere.encore;
           _stroke
-            ..color = (isAccent
-                    ? AppColors.primary
-                    : const Color(0xFFA78BFA))
+            ..color = (isAccent ? AppColors.primary : const Color(0xFFA78BFA))
                 .withAlpha(_isDark ? 150 : 85)
-            ..strokeWidth = (screenBounds.width / (barCount * 2.2))
-                .clamp(1.6, 9.0);
+            ..strokeWidth =
+                (screenBounds.width / (barCount * 2.2)).clamp(1.6, 9.0);
           canvas.drawLine(seg.a, seg.b, _stroke);
         }
       }
@@ -447,22 +451,37 @@ class ArenaPainter3D extends CustomPainter {
         canvas.drawPath(wavePath, _stroke);
       }
 
-      // Show title centered on the LED backdrop wall.
+      // Show title centered & perspective-fitted inside the LED backdrop wall.
       final centerProj = camera.projectPoint(
-        const Vec3(0, (lb + lt) * 0.54, lz + 0.1),
+        const Vec3(0, (lb + lt) * 0.56, lz + 0.1),
         size,
       );
-      if (centerProj != null && screenBounds.width > 55) {
-        final fontSize = (screenBounds.width * 0.088).clamp(7.5, 22.0);
+      final leftEdge = camera.projectPoint(
+        const Vec3(-lw * 0.88, (lb + lt) * 0.56, lz + 0.1),
+        size,
+      );
+      final rightEdge = camera.projectPoint(
+        const Vec3(lw * 0.88, (lb + lt) * 0.56, lz + 0.1),
+        size,
+      );
+      if (centerProj != null &&
+          leftEdge != null &&
+          rightEdge != null &&
+          screenBounds.width > 55) {
+        final span = (rightEdge.offset - leftEdge.offset).distance;
+        final angle = math.atan2(
+          rightEdge.offset.dy - leftEdge.offset.dy,
+          rightEdge.offset.dx - leftEdge.offset.dx,
+        );
         final tp = TextPainter(
           text: TextSpan(
             text: 'ĐÊM NGOÀI TẦN SỐ',
             style: TextStyle(
               fontFamily: 'Be Vietnam Pro',
-              fontSize: fontSize,
+              fontSize: 22,
               fontWeight: FontWeight.w900,
-              letterSpacing: fontSize * 0.08,
-              color: AppColors.paper.withAlpha(_isDark ? 235 : 210),
+              letterSpacing: 1.4,
+              color: AppColors.paper.withAlpha(_isDark ? 240 : 215),
               shadows: const [
                 Shadow(color: Color(0xCC000000), blurRadius: 8),
               ],
@@ -470,10 +489,13 @@ class ArenaPainter3D extends CustomPainter {
           ),
           textDirection: TextDirection.ltr,
         )..layout();
-        tp.paint(
-          canvas,
-          centerProj.offset - Offset(tp.width / 2, tp.height / 2),
-        );
+        final fitScale = (span / math.max(tp.width, 1.0)).clamp(0.22, 1.15);
+        canvas.save();
+        canvas.translate(centerProj.offset.dx, centerProj.offset.dy);
+        canvas.rotate(angle);
+        canvas.scale(fitScale);
+        tp.paint(canvas, Offset(-tp.width / 2, -tp.height / 2));
+        canvas.restore();
         tp.dispose();
       }
 
@@ -503,9 +525,7 @@ class ArenaPainter3D extends CustomPainter {
         final path = _pathFrom(imagPoly.points);
         _paint
           ..style = PaintingStyle.fill
-          ..color = _isDark
-              ? const Color(0xFF171E2E)
-              : const Color(0xFF282B27);
+          ..color = _isDark ? const Color(0xFF171E2E) : const Color(0xFF282B27);
         canvas.drawPath(path, _paint);
         // Subtle pulsing accent stripe on IMAG screens.
         _stroke
@@ -558,15 +578,15 @@ class ArenaPainter3D extends CustomPainter {
       );
     }
 
-    // Performers silhouetted on stage (drummer on riser + 3 musicians).
-    _drawPerformer(canvas, size, const Vec3(0, h + 0.55, -5.2), 1.65,
-        sway: math.sin(_t * 2) * 0.14, isDrummer: true);
-    _drawPerformer(canvas, size, const Vec3(-0.3, h, -1.9), 1.82,
-        sway: math.sin(_t) * 0.18);
-    _drawPerformer(canvas, size, const Vec3(-5.8, h, -2.6), 1.78,
-        sway: math.cos(_t * 1.4) * 0.16);
+    // Performers silhouetted on stage (drummer on riser + vocalist + guitarists).
+    _drawPerformer(canvas, size, const Vec3(0, h + 0.65, -5.4), 1.62,
+        sway: math.sin(_t * 2) * 0.12, role: _StageRole.drummer);
+    _drawPerformer(canvas, size, const Vec3(-0.2, h, -2.0), 1.82,
+        sway: math.sin(_t) * 0.16, role: _StageRole.vocalist);
+    _drawPerformer(canvas, size, const Vec3(-5.8, h, -2.7), 1.78,
+        sway: math.cos(_t * 1.4) * 0.14, role: _StageRole.guitarist);
     _drawPerformer(canvas, size, const Vec3(5.6, h, -2.8), 1.76,
-        sway: math.sin(_t * 1.3 + 1) * 0.16);
+        sway: math.sin(_t * 1.3 + 1) * 0.14, role: _StageRole.guitarist);
   }
 
   void _drawPerformer(
@@ -575,7 +595,7 @@ class ArenaPainter3D extends CustomPainter {
     Vec3 base,
     double height, {
     double sway = 0,
-    bool isDrummer = false,
+    required _StageRole role,
   }) {
     final foot = camera.projectPoint(base, size);
     final head = camera.projectPoint(
@@ -586,28 +606,67 @@ class ArenaPainter3D extends CustomPainter {
     final hPx = (foot.offset.dy - head.offset.dy).abs();
     if (hPx < 4) return;
 
-    _paint
+    final fill = Paint()
       ..style = PaintingStyle.fill
-      ..color = const Color(0xFF0A0B0A);
-    // Subtle rim light halo behind performer.
-    if (_isDark) {
-      _stroke
-        ..color = AppColors.primary.withAlpha(120)
-        ..strokeWidth = 1.4;
+      ..color = const Color(0xFF0A0B0B);
+    final rim = Paint()
+      ..style = PaintingStyle.stroke
+      ..color = AppColors.primary.withAlpha(_isDark ? 145 : 85)
+      ..strokeWidth = (hPx * 0.03).clamp(0.9, 1.8)
+      ..strokeCap = StrokeCap.round;
+
+    final midX = (head.offset.dx + foot.offset.dx) * 0.5;
+    final shoulderY = head.offset.dy + hPx * 0.22;
+    final hipY = head.offset.dy + hPx * 0.58;
+
+    // Drum kit silhouette (kick drum + cymbal stands) behind drummer.
+    if (role == _StageRole.drummer) {
+      final kickCenter = Offset(foot.offset.dx, foot.offset.dy - hPx * 0.24);
+      canvas.drawCircle(kickCenter, hPx * 0.26, fill);
+      canvas.drawCircle(kickCenter, hPx * 0.26, rim);
+      canvas.drawLine(
+        Offset(midX - hPx * 0.45, shoulderY),
+        Offset(midX - hPx * 0.16, shoulderY + hPx * 0.06),
+        rim,
+      );
+      canvas.drawLine(
+        Offset(midX + hPx * 0.16, shoulderY + hPx * 0.06),
+        Offset(midX + hPx * 0.45, shoulderY),
+        rim,
+      );
     }
 
-    final bodyRect = RRect.fromRectAndRadius(
-      Rect.fromCenter(
-        center: Offset.lerp(head.offset, foot.offset, 0.55)!,
-        width: hPx * (isDrummer ? 0.58 : 0.34),
-        height: hPx * 0.68,
-      ),
-      Radius.circular(hPx * 0.14),
-    );
-    canvas.drawRRect(bodyRect, _paint);
-    canvas.drawCircle(head.offset, hPx * 0.13, _paint);
+    // Tapered human silhouette (shoulders, torso, legs).
+    final torso = Path()
+      ..moveTo(midX - hPx * 0.17, shoulderY)
+      ..lineTo(midX + hPx * 0.17, shoulderY)
+      ..lineTo(midX + hPx * 0.12, hipY)
+      ..lineTo(midX + hPx * 0.14, foot.offset.dy)
+      ..lineTo(midX + hPx * 0.03, foot.offset.dy)
+      ..lineTo(midX, hipY + hPx * 0.06)
+      ..lineTo(midX - hPx * 0.03, foot.offset.dy)
+      ..lineTo(midX - hPx * 0.14, foot.offset.dy)
+      ..lineTo(midX - hPx * 0.12, hipY)
+      ..close();
+    canvas.drawPath(torso, fill);
+    canvas.drawCircle(head.offset, hPx * 0.11, fill);
     if (_isDark) {
-      canvas.drawCircle(head.offset, hPx * 0.13, _stroke);
+      canvas.drawCircle(head.offset, hPx * 0.11, rim);
+    }
+
+    // Instrument / mic silhouette accent.
+    if (role == _StageRole.vocalist) {
+      canvas.drawLine(
+        Offset(midX + hPx * 0.16, foot.offset.dy),
+        Offset(midX + hPx * 0.12, head.offset.dy + hPx * 0.08),
+        rim,
+      );
+    } else if (role == _StageRole.guitarist) {
+      canvas.drawLine(
+        Offset(midX - hPx * 0.22, hipY),
+        Offset(midX + hPx * 0.34, shoulderY - hPx * 0.05),
+        rim..strokeWidth = (hPx * 0.045).clamp(1.2, 2.4),
+      );
     }
   }
 
@@ -730,8 +789,10 @@ class ArenaPainter3D extends CustomPainter {
           [
             Vec3(pos.x - seatHalfW, pos.y + 0.42, pos.z + seatHalfD),
             Vec3(pos.x + seatHalfW, pos.y + 0.42, pos.z + seatHalfD),
-            Vec3(pos.x + seatHalfW, pos.y + seatH + 0.36, pos.z + seatHalfD + 0.08),
-            Vec3(pos.x - seatHalfW, pos.y + seatH + 0.36, pos.z + seatHalfD + 0.08),
+            Vec3(pos.x + seatHalfW, pos.y + seatH + 0.36,
+                pos.z + seatHalfD + 0.08),
+            Vec3(pos.x - seatHalfW, pos.y + seatH + 0.36,
+                pos.z + seatHalfD + 0.08),
           ],
           Color.lerp(baseColor, Colors.white, isSelected ? 0.2 : 0.08)!,
           border: (isSelected || isInspected)
@@ -793,9 +854,8 @@ class ArenaPainter3D extends CustomPainter {
 
       // Neon-lime vertical beacon & floating seat pill on selected/inspected seats!
       if (isSelected || isInspected) {
-        final beaconH = mode == ArenaCameraMode.orbit
-            ? (isInspected ? 4.2 : 2.6)
-            : 1.65;
+        final beaconH =
+            mode == ArenaCameraMode.orbit ? (isInspected ? 4.2 : 2.6) : 1.65;
         final seg = camera.projectSegment(
           Vec3(pos.x, pos.y + 0.5, pos.z),
           Vec3(pos.x, pos.y + beaconH, pos.z),
@@ -879,7 +939,8 @@ class ArenaPainter3D extends CustomPainter {
       final isBack = i.isEven;
       if (isBack != behindCrowd) continue;
       final fx = fixtures[i];
-      final swing = math.sin(_t + i * 1.05) * (atmosphere == ArenaAtmosphere.encore ? 9.5 : 5.5);
+      final swing = math.sin(_t + i * 1.05) *
+          (atmosphere == ArenaAtmosphere.encore ? 9.5 : 5.5);
       final targetZ = behindCrowd ? -2.0 : 12.0 + (i % 3) * 6.0;
       final targetY = behindCrowd ? 2.15 : 0.2;
 

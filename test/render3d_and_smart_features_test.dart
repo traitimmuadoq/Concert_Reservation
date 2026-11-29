@@ -77,8 +77,10 @@ void main() {
     });
 
     test('orbit camera and lerp interpolate smoothly across angle wrap', () {
-      final a = Camera3D(position: const Vec3(0, 2, 10), yaw: math.pi - 0.1, pitch: 0);
-      final b = Camera3D(position: const Vec3(0, 2, 10), yaw: -math.pi + 0.1, pitch: 0.2);
+      final a = Camera3D(
+          position: const Vec3(0, 2, 10), yaw: math.pi - 0.1, pitch: 0);
+      final b = Camera3D(
+          position: const Vec3(0, 2, 10), yaw: -math.pi + 0.1, pitch: 0.2);
       final mid = Camera3D.lerp(a, b, 0.5);
       expect(mid.yaw.abs(), greaterThan(3.0));
       expect(mid.pitch, closeTo(0.1, 1e-6));
@@ -89,7 +91,8 @@ void main() {
         azimuth: 0.4,
         elevation: 0.5,
       );
-      final targetProj = orb.projectPoint(const Vec3(0, 3, 16), const Size(400, 700));
+      final targetProj =
+          orb.projectPoint(const Vec3(0, 3, 16), const Size(400, 700));
       expect(targetProj, isNotNull);
       expect(targetProj!.offset.dx, closeTo(200, 1.0));
       expect(targetProj.offset.dy, closeTo(350, 1.0));
@@ -121,7 +124,8 @@ void main() {
       );
     });
 
-    test('smart group finder returns contiguous same-row seats not crossing aisles',
+    test(
+        'smart group finder returns contiguous same-row seats not crossing aisles',
         () {
       final map = MapController();
       addTearDown(map.dispose);
@@ -155,7 +159,8 @@ void main() {
       final map = MapController(clock: () => now)
         ..configureViewport(const Size(400, 600));
       addTearDown(map.dispose);
-      final seat = map.seats.firstWhere((s) => s.status == SeatStatus.available);
+      final seat =
+          map.seats.firstWhere((s) => s.status == SeatStatus.available);
       map.toggleSeatById(seat.id);
       expect(map.remainingHold, MapController.holdDuration);
       expect(map.releaseExpiredHold(), isFalse);
@@ -172,8 +177,10 @@ void main() {
       final store = _MemStore();
       final map = MapController(store: store);
       addTearDown(map.dispose);
-      final avail =
-          map.seats.where((s) => s.status == SeatStatus.available).take(2).toList();
+      final avail = map.seats
+          .where((s) => s.status == SeatStatus.available)
+          .take(2)
+          .toList();
       map.toggleSeatById(avail[0].id);
       map.toggleSeatById(avail[1].id);
       final cleared = map.clearSelection();
@@ -196,7 +203,8 @@ void main() {
   });
 
   group('Interactive 3D, Smart Finder, QR & Accessibility widgets', () {
-    testWidgets('opens 3D seat view, switches orbit/atmosphere, hops and syncs seat',
+    testWidgets(
+        'opens 3D seat view, switches orbit/atmosphere, hops and syncs seat',
         (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(412, 892);
@@ -263,7 +271,8 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('heatmap toggle, large font 1.4x and ticket QR + cancel work cleanly',
+    testWidgets(
+        'heatmap toggle, large font 1.4x and ticket QR + cancel work cleanly',
         (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(390, 844);

@@ -251,7 +251,8 @@ class VenuePainter extends CustomPainter {
       // Expanding sonar beacon ring on select, focus, or rejection.
       if (isFeedback) {
         final fade = (1.0 - pulse).clamp(0.0, 1.0);
-        final expand = 3.0 + pulse * (feedbackKind == SeatFeedbackKind.focused ? 20.0 : 12.0);
+        final expand = 3.0 +
+            pulse * (feedbackKind == SeatFeedbackKind.focused ? 20.0 : 12.0);
         final ringColor = switch (feedbackKind) {
           SeatFeedbackKind.rejected => AppColors.danger,
           SeatFeedbackKind.focused => AppColors.ink,

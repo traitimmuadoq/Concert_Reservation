@@ -34,6 +34,8 @@ class _SeatBottomSheetState extends State<SeatBottomSheet> {
   final _panelScroll = ScrollController();
   double _minimum = .22;
   Timer? _holdTicker;
+  Timer? _undoTimer;
+  List<String> _lastRemoved = const [];
   static const _settleDuration = Duration(milliseconds: 240);
 
   @override
@@ -65,7 +67,7 @@ class _SeatBottomSheetState extends State<SeatBottomSheet> {
             ..showSnackBar(
               const SnackBar(
                 behavior: SnackBarBehavior.floating,
-                margin: EdgeInsets.fromLTRB(16, 0, 16, 88),
+                margin: EdgeInsets.fromLTRB(16, 0, 16, 128),
                 content: Text(
                   'Hết thời gian giữ chỗ 5 phút. Các vị trí đã được trả về sơ đồ.',
                 ),
@@ -88,43 +90,34 @@ class _SeatBottomSheetState extends State<SeatBottomSheet> {
     return '$m:$s';
   }
 
+  void _recordUndo(List<String> ids) {
+    _undoTimer?.cancel();
+    setState(() => _lastRemoved = ids);
+    _undoTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted) setState(() => _lastRemoved = const []);
+    });
+  }
+
+  void _undoRemoval() {
+    if (_lastRemoved.isEmpty) return;
+    final ids = _lastRemoved;
+    _undoTimer?.cancel();
+    setState(() => _lastRemoved = const []);
+    HapticFeedback.selectionClick();
+    widget.controller.restoreSeats(ids);
+  }
+
   void _removeWithUndo(Seat seat) {
     HapticFeedback.selectionClick();
     widget.controller.remove(seat.id);
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          margin: const EdgeInsets.fromLTRB(16, 0, 16, 88),
-          duration: const Duration(seconds: 3),
-          content: Text('Đã bỏ chọn ${seat.id}'),
-          action: SnackBarAction(
-            label: 'Hoàn tác',
-            onPressed: () => widget.controller.restoreSeats([seat.id]),
-          ),
-        ),
-      );
+    _recordUndo([seat.id]);
   }
 
   void _clearAllWithUndo() {
     HapticFeedback.lightImpact();
     final removed = widget.controller.clearSelection();
     if (removed.isEmpty) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          margin: const EdgeInsets.fromLTRB(16, 0, 16, 88),
-          duration: const Duration(seconds: 3),
-          content: Text('Đã bỏ chọn ${removed.length} vị trí'),
-          action: SnackBarAction(
-            label: 'Hoàn tác',
-            onPressed: () => widget.controller.restoreSeats(removed),
-          ),
-        ),
-      );
+    _recordUndo(removed);
   }
 
   @override
@@ -206,10 +199,13 @@ class _SeatBottomSheetState extends State<SeatBottomSheet> {
                 child: SizedBox(
                   height: SeatBottomSheet.collapsedHeight,
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 15),
+                    padding: EdgeInsets.symmetric(
+                      horizontal: sidePanel ? 12 : 15,
+                    ),
                     child: Row(
                       children: [
                         Expanded(
+                          flex: 6,
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -223,12 +219,13 @@ class _SeatBottomSheetState extends State<SeatBottomSheet> {
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: monoStyle.copyWith(
+                                        fontSize: sidePanel ? 10 : 11,
                                         color: AppColors.primary,
                                       ),
                                     ),
                                   ),
                                   if (hold != null) ...[
-                                    const SizedBox(width: 7),
+                                    const SizedBox(width: 6),
                                     Container(
                                       padding: const EdgeInsets.symmetric(
                                         horizontal: 5,
@@ -267,7 +264,8 @@ class _SeatBottomSheetState extends State<SeatBottomSheet> {
                           ),
                         ),
                         const SizedBox(width: 8),
-                        Flexible(
+                        Expanded(
+                          flex: 4,
                           child: FittedBox(
                             fit: BoxFit.scaleDown,
                             alignment: Alignment.centerRight,
@@ -275,7 +273,7 @@ class _SeatBottomSheetState extends State<SeatBottomSheet> {
                               money(c.total),
                               key: const Key('selection-total'),
                               style: monoStyle.copyWith(
-                                fontSize: 18,
+                                fontSize: sidePanel ? 16 : 18,
                                 color: AppColors.paper,
                               ),
                             ),
@@ -302,6 +300,50 @@ class _SeatBottomSheetState extends State<SeatBottomSheet> {
               child: CustomPaint(painter: TicketPerforation()),
             ),
           ),
+          if (_lastRemoved.isNotEmpty)
+            SliverToBoxAdapter(
+              child: Container(
+                margin: const EdgeInsets.fromLTRB(14, 4, 14, 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 5,
+                ),
+                color: AppColors.ink,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _lastRemoved.length == 1
+                            ? 'Đã bỏ ${_lastRemoved.first}'
+                            : 'Đã bỏ ${_lastRemoved.length} vị trí',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppColors.paper,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      key: const Key('undo-remove-seat'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: AppColors.primary,
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                      ),
+                      onPressed: _undoRemoval,
+                      child: const Text(
+                        'Hoàn tác',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           if (seats.isEmpty)
             const SliverToBoxAdapter(
               child: Padding(
@@ -503,6 +545,7 @@ class _SeatBottomSheetState extends State<SeatBottomSheet> {
   void dispose() {
     widget.controller.removeListener(_syncHoldTimer);
     _holdTicker?.cancel();
+    _undoTimer?.cancel();
     _sheet.dispose();
     _panelScroll.dispose();
     super.dispose();

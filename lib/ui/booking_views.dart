@@ -450,9 +450,8 @@ class _TicketWalletState extends State<_TicketWallet>
                     onOpen3D: (widget.onOpen3D != null && firstSeat != null)
                         ? () => widget.onOpen3D!(firstSeat)
                         : null,
-                    onCancel: widget.map.saving
-                        ? null
-                        : () => _confirmCancel(ticket),
+                    onCancel:
+                        widget.map.saving ? null : () => _confirmCancel(ticket),
                   );
 
                   if (!isNew) return card;

@@ -52,8 +52,7 @@ class VenueGeometry3D {
   static const ledTopY = 12.0;
   static const ledHalfWidth = 12.2;
 
-  static int rowIndex(Seat seat) =>
-      (seat.row.codeUnitAt(0) - 65).clamp(0, 25);
+  static int rowIndex(Seat seat) => (seat.row.codeUnitAt(0) - 65).clamp(0, 25);
 
   /// Floor elevation in meters at a given seat.
   static double floorElevation(Seat seat) {
@@ -145,8 +144,7 @@ class SightlineAnalyzer {
     final horizDist = math.sqrt(toStage.x * toStage.x + toStage.z * toStage.z);
     final horizontalAngleDeg =
         math.atan2(toStage.x.abs(), toStage.z.abs()) * 180 / math.pi;
-    final verticalAngleDeg =
-        math.atan2(toStage.y, horizDist) * 180 / math.pi;
+    final verticalAngleDeg = math.atan2(toStage.y, horizDist) * 180 / math.pi;
 
     // Optimal concert distance sweet spot ~ 19-24m (VIP center rows).
     final distPenalty = (distance - 20.5).abs() * 0.92;
@@ -293,7 +291,8 @@ class SmartSeatFinder {
         final metric = switch (mode) {
           SeatRecommendationMode.bestView => avgScore,
           SeatRecommendationMode.bestValue => avgScore / (0.65 + priceMillions),
-          SeatRecommendationMode.closestStage => 120.0 - avgDist * 2.2 + avgScore * 0.2,
+          SeatRecommendationMode.closestStage =>
+            120.0 - avgDist * 2.2 + avgScore * 0.2,
         };
 
         if (metric > bestMetric) {

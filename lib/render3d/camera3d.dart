@@ -91,7 +91,11 @@ class Camera3D {
 
   double focalLength(Size size) {
     final rad = fovDeg.clamp(30.0, 95.0) * math.pi / 180.0;
-    return (size.height * 0.5) / math.tan(rad * 0.5);
+    // Anchor focal length to the shorter axis so portrait phones frame the
+    // full stage rig, side IMAG screens, and surrounding crowd naturally.
+    final ref =
+        size.width < size.height ? size.width * 0.56 : size.height * 0.54;
+    return ref / math.tan(rad * 0.5);
   }
 
   /// Transforms a world point to camera space where Z > 0 is in front.

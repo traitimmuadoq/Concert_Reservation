@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:encore_seat_map/data/booking_store.dart';
-import 'package:encore_seat_map/data/seat.dart';
 import 'package:encore_seat_map/main.dart' as app;
 import 'package:encore_seat_map/ui/qr_canvas.dart';
 import 'package:encore_seat_map/ui/venue_painter.dart';
@@ -15,7 +14,8 @@ import 'package:encore_seat_map/ui/venue_painter.dart';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('full immersive 2D, 3D seat view, orbit, compare and QR ticket E2E',
+  testWidgets(
+      'full immersive 2D, 3D seat view, orbit, compare and QR ticket E2E',
       (tester) async {
     Future<void> snap(String name) async {
       await tester.pump(const Duration(milliseconds: 220));
@@ -164,7 +164,15 @@ void main() {
     await tester.pumpAndSettle();
 
     // 7. Review booking & confirm with theatrical print reveal + QR code!
-    await tester.ensureVisible(find.byKey(const Key('review-booking')));
+    final sheetScrollable = find.descendant(
+      of: find.byKey(const Key('bottom-sheet')),
+      matching: find.byType(Scrollable),
+    );
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('review-booking')),
+      140,
+      scrollable: sheetScrollable,
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('review-booking')));
     await tester.pumpAndSettle();

@@ -89,7 +89,8 @@ class _MapCanvasState extends State<MapCanvas>
       final now = DateTime.now();
       if (_lastEmptyTapAt != null &&
           _lastEmptyTapPos != null &&
-          now.difference(_lastEmptyTapAt!) <= const Duration(milliseconds: 300) &&
+          now.difference(_lastEmptyTapAt!) <=
+              const Duration(milliseconds: 300) &&
           (point - _lastEmptyTapPos!).distance < 32) {
         _lastEmptyTapAt = null;
         _lastEmptyTapPos = null;
@@ -121,7 +122,7 @@ class _MapCanvasState extends State<MapCanvas>
         ..showSnackBar(
           SnackBar(
             behavior: SnackBarBehavior.floating,
-            margin: const EdgeInsets.fromLTRB(16, 0, 16, 88),
+            margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
             content: Text(message),
             duration: const Duration(seconds: 2),
           ),
@@ -182,9 +183,7 @@ class _MapCanvasState extends State<MapCanvas>
                                   c.screenToWorld(scroll.localPosition),
                               focalPoint: scroll.localPosition,
                               scale: c.scale *
-                                  (scroll.scrollDelta.dy < 0
-                                      ? 1.15
-                                      : 1 / 1.15),
+                                  (scroll.scrollDelta.dy < 0 ? 1.15 : 1 / 1.15),
                             );
                           },
                         );
@@ -217,7 +216,9 @@ class _MapCanvasState extends State<MapCanvas>
                 ),
 
                 // Quick 1-tap 3D Seat View chip floating cleanly at top-right of canvas.
-                if (widget.onOpen3D != null && candidate != null && height > 150)
+                if (widget.onOpen3D != null &&
+                    candidate != null &&
+                    height > 150)
                   Positioned(
                     top: 8,
                     right: 10,
@@ -462,7 +463,8 @@ class _VenueMinimapState extends State<_VenueMinimap> {
   void _jumpToLocal(Offset local) {
     final c = widget.controller;
     final wx = (local.dx / _size.width).clamp(0.0, 1.0) * MockVenue.size.width;
-    final wy = (local.dy / _size.height).clamp(0.0, 1.0) * MockVenue.size.height;
+    final wy =
+        (local.dy / _size.height).clamp(0.0, 1.0) * MockVenue.size.height;
     final center = c.viewport.center(Offset.zero);
     widget.onJump(center - Offset(wx, wy) * c.scale);
   }
