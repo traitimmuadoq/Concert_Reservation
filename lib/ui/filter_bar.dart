@@ -1,26 +1,64 @@
 // Keep the public Material API compatible with Flutter versions before 3.47.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../data/seat.dart';
+import '../data/sightline.dart';
 import '../state/map_controller.dart';
 import 'app_theme.dart';
 
 class FilterBar extends StatelessWidget {
-  const FilterBar({super.key, required this.controller, required this.onFocus});
+  const FilterBar({
+    super.key,
+    required this.controller,
+    required this.onFocus,
+    this.onOpen3D,
+  });
+
   final MapController controller;
   final ValueChanged<Seat> onFocus;
+  final ValueChanged<Seat>? onOpen3D;
 
   Future<void> _showSearch(BuildContext context) async {
-    final seat = await Navigator.of(context).push<Seat>(
+    final result = await Navigator.of(context).push<({Seat seat, bool open3D})>(
       MaterialPageRoute(
         fullscreenDialog: true,
         builder: (_) => Scaffold(
-          body: SafeArea(child: _SeatSearch(controller: controller)),
+          body: SafeArea(
+            child: _SeatSearch(
+              controller: controller,
+              allow3D: onOpen3D != null,
+            ),
+          ),
         ),
       ),
     );
-    if (seat != null && context.mounted) onFocus(seat);
+    if (result == null || !context.mounted) return;
+    if (result.open3D && onOpen3D != null) {
+      onOpen3D!(result.seat);
+    } else {
+      onFocus(result.seat);
+    }
+  }
+
+  void _showSmartFinder(BuildContext context) {
+    HapticFeedback.selectionClick();
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.paper,
+      showDragHandle: true,
+      builder: (_) => SafeArea(
+        child: _SmartFinderSheet(
+          controller: controller,
+          onApply: (seats) {
+            if (seats.isNotEmpty) onFocus(seats[seats.length ~/ 2]);
+          },
+          onPreview3D: onOpen3D,
+        ),
+      ),
+    );
   }
 
   void _showFilters(BuildContext context) {
@@ -62,10 +100,13 @@ class FilterBar extends StatelessWidget {
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,
+                  runSpacing: 6,
                   children: [
                     for (final zone in SeatZone.values)
                       FilterChip(
-                        label: Text(zone.label),
+                        label: Text(
+                          '${zone.label} (${controller.availableCountIn(zone)})',
+                        ),
                         selected: controller.zones.contains(zone),
                         avatar: Icon(
                           Icons.circle,
@@ -84,6 +125,7 @@ class FilterBar extends StatelessWidget {
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,
+                  runSpacing: 6,
                   children: [
                     for (final status in StatusFilter.values)
                       FilterChip(
@@ -110,71 +152,333 @@ class FilterBar extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-        height: 50,
-        child: Row(
-          children: [
-            Expanded(
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.only(left: 16, right: 4),
-                children: [
-                  for (final zone in SeatZone.values)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 4),
-                      child: FilterChip(
-                        padding: const EdgeInsets.symmetric(horizontal: 5),
-                        labelPadding: const EdgeInsets.symmetric(horizontal: 4),
-                        avatarBoxConstraints:
-                            const BoxConstraints.tightFor(width: 8, height: 8),
-                        label: Text(zone.label),
-                        avatar: SizedBox(
+  Widget build(BuildContext context) => ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48, maxHeight: 58),
+        child: SizedBox(
+          height: 50,
+          child: Row(
+            children: [
+              Expanded(
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.only(left: 16, right: 4),
+                  children: [
+                    for (final zone in SeatZone.values)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 4),
+                        child: FilterChip(
+                          padding: const EdgeInsets.symmetric(horizontal: 5),
+                          labelPadding:
+                              const EdgeInsets.symmetric(horizontal: 4),
+                          avatarBoxConstraints: const BoxConstraints.tightFor(
                             width: 8,
                             height: 8,
-                            child: ColoredBox(color: AppColors.zone(zone))),
-                        selected: controller.zones.contains(zone),
-                        onSelected: (_) => controller.toggleZone(zone),
+                          ),
+                          label: Text(zone.label),
+                          avatar: SizedBox(
+                            width: 8,
+                            height: 8,
+                            child: ColoredBox(color: AppColors.zone(zone)),
+                          ),
+                          selected: controller.zones.contains(zone),
+                          onSelected: (_) {
+                            HapticFeedback.selectionClick();
+                            controller.toggleZone(zone);
+                          },
+                        ),
                       ),
-                    ),
-                  for (final status in controller.statuses)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 5),
-                      child: InputChip(
-                        label: Text(status.label),
-                        selected: true,
-                        onDeleted: () => controller.toggleStatus(status),
+                    for (final status in controller.statuses)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 5),
+                        child: InputChip(
+                          label: Text(status.label),
+                          selected: true,
+                          onDeleted: () => controller.toggleStatus(status),
+                        ),
                       ),
-                    ),
-                  if (controller.hasFilters)
-                    TextButton(
+                    if (controller.hasFilters)
+                      TextButton(
                         onPressed: controller.clearFilters,
-                        child: const Text('Xóa lọc')),
-                ],
+                        child: const Text('Xóa lọc'),
+                      ),
+                  ],
+                ),
               ),
-            ),
-            IconButton(
-              key: const Key('open-filters'),
-              tooltip: 'Bộ lọc',
-              onPressed: () => _showFilters(context),
-              icon: Badge(
+              IconButton(
+                key: const Key('open-smart-finder'),
+                tooltip: 'Gợi ý nhóm ghế đẹp',
+                onPressed: () => _showSmartFinder(context),
+                icon: const Icon(Icons.auto_awesome_rounded, size: 20),
+              ),
+              IconButton(
+                key: const Key('open-filters'),
+                tooltip: 'Bộ lọc',
+                onPressed: () => _showFilters(context),
+                icon: Badge(
                   isLabelVisible: controller.statuses.isNotEmpty,
-                  child: const Icon(Icons.tune, size: 21)),
-            ),
-            IconButton(
-              key: const Key('open-search'),
-              tooltip: 'Tìm theo mã vị trí',
-              onPressed: () => _showSearch(context),
-              icon: const Icon(Icons.search, size: 22),
-            ),
-            const SizedBox(width: 7),
-          ],
+                  child: const Icon(Icons.tune, size: 21),
+                ),
+              ),
+              IconButton(
+                key: const Key('open-search'),
+                tooltip: 'Tìm theo mã vị trí',
+                onPressed: () => _showSearch(context),
+                icon: const Icon(Icons.search, size: 22),
+              ),
+              const SizedBox(width: 6),
+            ],
+          ),
         ),
       );
 }
 
-class _SeatSearch extends StatefulWidget {
-  const _SeatSearch({required this.controller});
+class _SmartFinderSheet extends StatefulWidget {
+  const _SmartFinderSheet({
+    required this.controller,
+    required this.onApply,
+    this.onPreview3D,
+  });
+
   final MapController controller;
+  final ValueChanged<List<Seat>> onApply;
+  final ValueChanged<Seat>? onPreview3D;
+
+  @override
+  State<_SmartFinderSheet> createState() => _SmartFinderSheetState();
+}
+
+class _SmartFinderSheetState extends State<_SmartFinderSheet> {
+  int _count = 2;
+  SeatZone? _zone;
+  SeatRecommendationMode _mode = SeatRecommendationMode.bestView;
+
+  @override
+  Widget build(BuildContext context) {
+    final rec = widget.controller.recommendGroup(
+      count: _count,
+      preferredZone: _zone,
+      mode: _mode,
+    );
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.auto_awesome_rounded, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Gợi ý chỗ ngồi liền kề',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Tự động tìm cụm ghế còn trống cùng hàng, không cắt ngang lối đi.',
+            style: TextStyle(fontSize: 12, color: AppColors.muted),
+          ),
+          const SizedBox(height: 16),
+          const Text('Số người', style: TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              for (var n = 1; n <= 6; n++)
+                ChoiceChip(
+                  key: ValueKey('group-count-$n'),
+                  label: Text('$n ghế'),
+                  selected: _count == n,
+                  onSelected: (_) {
+                    HapticFeedback.selectionClick();
+                    setState(() => _count = n);
+                  },
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          const Text('Khu vực', style: TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              ChoiceChip(
+                label: const Text('Tất cả'),
+                selected: _zone == null,
+                onSelected: (_) => setState(() => _zone = null),
+              ),
+              for (final z in SeatZone.values)
+                ChoiceChip(
+                  label: Text(z.label),
+                  selected: _zone == z,
+                  onSelected: (_) => setState(() => _zone = z),
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          const Text('Ưu tiên', style: TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              for (final m in SeatRecommendationMode.values)
+                ChoiceChip(
+                  label: Text(m.label),
+                  selected: _mode == m,
+                  onSelected: (_) => setState(() => _mode = m),
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          if (rec == null)
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: AppColors.background,
+                border: Border.all(color: AppColors.line),
+              ),
+              child: const Text(
+                'Không tìm thấy đủ ghế trống liền kề theo điều kiện này. Hãy thử giảm số ghế hoặc chọn "Tất cả".',
+                style: TextStyle(fontSize: 12.5),
+              ),
+            )
+          else ...[
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: AppColors.ink,
+                border: Border.all(color: AppColors.ink),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 3,
+                        ),
+                        color: AppColors.primary,
+                        child: Text(
+                          'TẦM NHÌN ${rec.averageScore}/100',
+                          style: monoStyle.copyWith(
+                            color: AppColors.ink,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 10.5,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        money(rec.totalPrice),
+                        style: monoStyle.copyWith(
+                          color: AppColors.paper,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 9),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final s in rec.seats)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            border: Border.all(color: AppColors.primary),
+                          ),
+                          child: Text(
+                            s.id,
+                            style: monoStyle.copyWith(
+                              color: AppColors.paper,
+                              fontSize: 11.5,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                if (widget.onPreview3D != null) ...[
+                  OutlinedButton(
+                    key: const Key('smart-preview-3d'),
+                    onPressed: () {
+                      final mid = rec.seats[rec.seats.length ~/ 2];
+                      Navigator.pop(context);
+                      widget.onPreview3D!(mid);
+                    },
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.view_in_ar_rounded, size: 17),
+                        SizedBox(width: 5),
+                        Text('3D'),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                ],
+                Expanded(
+                  child: FilledButton(
+                    key: const Key('apply-smart-group'),
+                    onPressed: () {
+                      HapticFeedback.mediumImpact();
+                      final added =
+                          widget.controller.applyRecommendation(rec);
+                      Navigator.pop(context);
+                      widget.onApply(added);
+                    },
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Icon(Icons.check_rounded, size: 18),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            'Chọn ngay ${rec.seats.length} ghế',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _SeatSearch extends StatefulWidget {
+  const _SeatSearch({required this.controller, required this.allow3D});
+  final MapController controller;
+  final bool allow3D;
 
   @override
   State<_SeatSearch> createState() => _SeatSearchState();
@@ -195,9 +499,11 @@ class _SeatSearchState extends State<_SeatSearch> {
           Row(
             children: [
               const Expanded(
-                  child: Text('Tìm vị trí',
-                      style: TextStyle(
-                          fontSize: 22, fontWeight: FontWeight.w800))),
+                child: Text(
+                  'Tìm vị trí',
+                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+                ),
+              ),
               IconButton(
                 onPressed: () => Navigator.pop(context),
                 tooltip: 'Đóng tìm kiếm',
@@ -219,13 +525,17 @@ class _SeatSearchState extends State<_SeatSearch> {
           const SizedBox(height: 8),
           if (results.isEmpty)
             Flexible(
-                child: SingleChildScrollView(
-                    child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Text(_query.trim().isEmpty
-                  ? 'Nhập mã in trên sơ đồ hoặc vé.'
-                  : 'Không tìm thấy mã này.'),
-            )))
+              child: SingleChildScrollView(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Text(
+                    _query.trim().isEmpty
+                        ? 'Nhập mã in trên sơ đồ hoặc vé.'
+                        : 'Không tìm thấy mã này.',
+                  ),
+                ),
+              ),
+            )
           else
             Expanded(
               child: ListView.builder(
@@ -235,15 +545,52 @@ class _SeatSearchState extends State<_SeatSearch> {
                   final status = map.isSelected(seat)
                       ? 'Đang chọn'
                       : map.statusOf(seat).label;
+                  final score = map.sightlineOf(seat).score;
                   return ListTile(
                     key: ValueKey('search-${seat.id}'),
                     contentPadding: EdgeInsets.zero,
-                    title:
+                    title: Row(
+                      children: [
                         Text(seat.id, style: monoStyle.copyWith(fontSize: 14)),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 5,
+                            vertical: 2,
+                          ),
+                          color: AppColors.background,
+                          child: Text(
+                            '$score/100',
+                            style: monoStyle.copyWith(
+                              fontSize: 10,
+                              color: AppColors.muted,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                     subtitle: Text(
-                        '${seat.zone.label} · $status${map.matches(seat) ? '' : ' · Ngoài bộ lọc'}'),
-                    trailing: const Icon(Icons.center_focus_strong, size: 19),
-                    onTap: () => Navigator.pop(context, seat),
+                      '${seat.zone.label} · $status${map.matches(seat) ? '' : ' · Ngoài bộ lọc'}',
+                    ),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (widget.allow3D)
+                          IconButton(
+                            tooltip: 'Xem góc nhìn 3D',
+                            icon: const Icon(Icons.view_in_ar_rounded, size: 19),
+                            onPressed: () => Navigator.pop(
+                              context,
+                              (seat: seat, open3D: true),
+                            ),
+                          ),
+                        const Icon(Icons.center_focus_strong, size: 19),
+                      ],
+                    ),
+                    onTap: () => Navigator.pop(
+                      context,
+                      (seat: seat, open3D: false),
+                    ),
                   );
                 },
               ),

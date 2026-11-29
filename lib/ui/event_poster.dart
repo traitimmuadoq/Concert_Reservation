@@ -5,23 +5,26 @@ import 'package:flutter/services.dart';
 import 'app_theme.dart';
 
 class EventPoster extends StatelessWidget {
-  const EventPoster(
-      {super.key,
-      required this.compact,
-      required this.onTickets,
-      this.tight = false});
+  const EventPoster({
+    super.key,
+    required this.compact,
+    required this.onTickets,
+    this.tight = false,
+    this.ticketCount = 0,
+  });
 
   final bool compact;
   final bool tight;
   final VoidCallback onTickets;
+  final int ticketCount;
 
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
         child: Column(
           children: [
-            SizedBox(
-              height: compact ? 39 : 43,
+            ConstrainedBox(
+              constraints: BoxConstraints(minHeight: compact ? 38 : 42),
               child: Row(
                 children: [
                   const Icon(Icons.multitrack_audio, size: 23),
@@ -30,6 +33,7 @@ class EventPoster extends StatelessWidget {
                     child: Text(
                       'encore.',
                       maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 24,
                         fontWeight: FontWeight.w900,
@@ -39,14 +43,35 @@ class EventPoster extends StatelessWidget {
                   ),
                   if (compact)
                     const Flexible(
-                      child: Text('Đêm ngoài tần số',
-                          maxLines: 1, overflow: TextOverflow.ellipsis),
+                      child: Padding(
+                        padding: EdgeInsets.only(right: 6),
+                        child: Text(
+                          'Đêm ngoài tần số',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
                     ),
                   TextButton.icon(
                     key: const Key('open-tickets'),
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                    ),
                     onPressed: onTickets,
-                    icon: const Icon(Icons.confirmation_number_outlined,
-                        size: 17),
+                    icon: Badge(
+                      isLabelVisible: ticketCount > 0,
+                      label: Text('$ticketCount'),
+                      backgroundColor: AppColors.primary,
+                      textColor: AppColors.ink,
+                      child: const Icon(
+                        Icons.confirmation_number_outlined,
+                        size: 17,
+                      ),
+                    ),
                     label: const Text('Vé của tôi'),
                   ),
                 ],
@@ -58,7 +83,7 @@ class EventPoster extends StatelessWidget {
                 child: LayoutBuilder(builder: (context, bounds) {
                   final wide = bounds.maxWidth > 570;
                   return Container(
-                    height: wide ? 154 : (tight ? 122 : 141),
+                    height: wide ? 142 : (tight ? 110 : 128),
                     color: AppColors.ink,
                     child: Stack(
                       fit: StackFit.expand,
@@ -88,12 +113,14 @@ class EventPoster extends StatelessWidget {
                           ),
                         ),
                         Padding(
-                          padding: const EdgeInsets.fromLTRB(14, 10, 14, 11),
+                          padding: const EdgeInsets.fromLTRB(14, 9, 14, 10),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               const Text(
                                 '12.12.2026  /  18:30',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontFamily: 'IBM Plex Mono',
                                   fontSize: 11,
@@ -101,7 +128,7 @@ class EventPoster extends StatelessWidget {
                                   letterSpacing: .45,
                                 ),
                               ),
-                              const SizedBox(height: 5),
+                              const SizedBox(height: 4),
                               Expanded(
                                 child: FittedBox(
                                   alignment: Alignment.centerLeft,
@@ -111,7 +138,7 @@ class EventPoster extends StatelessWidget {
                                         ? 'ĐÊM NGOÀI TẦN SỐ'
                                         : 'ĐÊM NGOÀI\nTẦN SỐ',
                                     style: TextStyle(
-                                      fontSize: wide ? 55 : (tight ? 33 : 37),
+                                      fontSize: wide ? 54 : (tight ? 31 : 36),
                                       height: 1.04,
                                       fontWeight: FontWeight.w900,
                                       letterSpacing: -2.1,
@@ -120,7 +147,7 @@ class EventPoster extends StatelessWidget {
                                   ),
                                 ),
                               ),
-                              const SizedBox(height: 4),
+                              const SizedBox(height: 3),
                               const Text(
                                 'SÂN VẬN ĐỘNG THỐNG NHẤT',
                                 maxLines: 1,

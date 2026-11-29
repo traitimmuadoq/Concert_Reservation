@@ -1,10 +1,10 @@
 // Keep the public Material API compatible with Flutter versions before 3.47.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-
 import 'package:flutter/services.dart';
 
 import '../data/seat.dart';
+import '../render3d/seat_view_3d_screen.dart';
 import '../state/map_controller.dart';
 import 'app_theme.dart';
 import 'booking_views.dart';
@@ -65,6 +65,11 @@ class _ConcertScreenState extends State<ConcertScreen>
     _animateTo(target.scale, target.offset);
   }
 
+  void _open3D(Seat seat) {
+    _animation.stop();
+    openSeatView3D(context, controller: _map, initialSeat: seat);
+  }
+
   @override
   Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
         value: encoreSystemStyle,
@@ -81,15 +86,23 @@ class _ConcertScreenState extends State<ConcertScreen>
                           bounds.maxWidth >= 600);
                   return AnimatedBuilder(
                     animation: _map,
-                    child: EventPoster(
-                      compact: compact,
-                      tight: bounds.maxHeight < 675,
-                      onTickets: () => showTickets(context, _map),
-                    ),
-                    builder: (context, poster) => Column(
+                    builder: (context, _) => Column(
                       children: [
-                        poster!,
-                        FilterBar(controller: _map, onFocus: _focus),
+                        EventPoster(
+                          compact: compact,
+                          tight: bounds.maxHeight < 675,
+                          ticketCount: _map.tickets.length,
+                          onTickets: () => showTickets(
+                            context,
+                            _map,
+                            onOpen3D: _open3D,
+                          ),
+                        ),
+                        FilterBar(
+                          controller: _map,
+                          onFocus: _focus,
+                          onOpen3D: _open3D,
+                        ),
                         Expanded(
                           child: wide
                               ? Row(
@@ -112,6 +125,7 @@ class _ConcertScreenState extends State<ConcertScreen>
                                         key: const Key('side-panel'),
                                         controller: _map,
                                         onFocus: _focus,
+                                        onOpen3D: _open3D,
                                         sidePanel: true,
                                       ),
                                     ),
@@ -133,6 +147,7 @@ class _ConcertScreenState extends State<ConcertScreen>
                                               key: const Key('bottom-sheet'),
                                               controller: _map,
                                               onFocus: _focus,
+                                              onOpen3D: _open3D,
                                             ),
                                           ),
                                         ],
@@ -155,6 +170,7 @@ class _ConcertScreenState extends State<ConcertScreen>
         controller: _map,
         onAnimate: _animateTo,
         onInteractionStart: _animation.stop,
+        onOpen3D: _open3D,
       );
 
   @override

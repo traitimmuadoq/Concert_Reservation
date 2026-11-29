@@ -13,6 +13,7 @@ class AppColors {
   static const booked = Color(0xFFBDB8AA);
   static const locked = Color(0xFFE1DBCE);
   static const selected = primary;
+  static const danger = Color(0xFFB83B2A);
 
   static Color zone(SeatZone zone) => switch (zone) {
         SeatZone.standing => const Color(0xFFBC4D35),
@@ -29,7 +30,8 @@ const monoStyle = TextStyle(
   letterSpacing: .35,
 );
 
-/// Keep type and ticket geometry intact at both ends of every scroll view.
+/// Eliminates Android 12+ stretch overscroll distortion across every scrollable
+/// so typography and ticket geometry never warp when pulling past an edge.
 class EncoreScrollBehavior extends MaterialScrollBehavior {
   const EncoreScrollBehavior();
 
@@ -40,6 +42,10 @@ class EncoreScrollBehavior extends MaterialScrollBehavior {
     ScrollableDetails details,
   ) =>
       child;
+
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) =>
+      const ClampingScrollPhysics();
 }
 
 ThemeData buildTheme() {
@@ -52,6 +58,7 @@ ThemeData buildTheme() {
       primary: AppColors.ink,
       onPrimary: AppColors.primary,
       onSurface: AppColors.ink,
+      error: AppColors.danger,
     ),
     textTheme: const TextTheme(
       headlineMedium: TextStyle(fontWeight: FontWeight.w900, letterSpacing: -1),
@@ -60,6 +67,19 @@ ThemeData buildTheme() {
       bodySmall: TextStyle(fontSize: 12, color: AppColors.muted),
     ),
     dividerTheme: const DividerThemeData(color: AppColors.line, thickness: 1),
+    snackBarTheme: const SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: AppColors.ink,
+      contentTextStyle: TextStyle(
+        fontFamily: 'Be Vietnam Pro',
+        color: AppColors.paper,
+        fontSize: 12.5,
+        fontWeight: FontWeight.w500,
+      ),
+      actionTextColor: AppColors.primary,
+      shape: corners,
+      elevation: 4,
+    ),
     chipTheme: const ChipThemeData(
       shape: corners,
       side: BorderSide(color: AppColors.line),
@@ -82,7 +102,12 @@ ThemeData buildTheme() {
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
-      style: OutlinedButton.styleFrom(shape: corners),
+      style: OutlinedButton.styleFrom(
+        shape: corners,
+        side: const BorderSide(color: AppColors.ink),
+        foregroundColor: AppColors.ink,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      ),
     ),
     bottomSheetTheme: const BottomSheetThemeData(
       backgroundColor: AppColors.paper,
