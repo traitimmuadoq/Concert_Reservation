@@ -1,18 +1,23 @@
 #!/usr/bin/env python3
-"""Edit the 2-part Encore 2D+3D Android showcase into a polished 4–5 min video
-with full-screen Swiss chapter title cards, styled Vietnamese subtitles,
-progress bar, and crisp portrait/landscape framing."""
+"""Edit the Encore product walkthrough video (4–5 min) with:
+- Studio Vietnamese neural voiceover synchronized beat-by-beat
+- Live sentence-synced Vietnamese subtitles inside Swiss editorial cards
+- Full-screen chapter title cards with continuous presenter narration
+- Clean Portrait & Landscape framing and broadcast audio normalization.
+"""
 
 import json
 from pathlib import Path
 import subprocess
 import sys
+import textwrap
 
 ROOT = Path(__file__).resolve().parents[1]
 TEMP = ROOT / "tmp" / "showcase"
 PART1 = TEMP / "part1.mp4"
 PART2 = TEMP / "part2.mp4"
 CUES_FILE = TEMP / "cues.json"
+VOICE_MANIFEST = TEMP / "voice" / "voice_manifest.json"
 OUTPUT = ROOT / "docs" / "demo" / "encore-demo.mp4"
 
 INK = "0x171814"
@@ -29,11 +34,27 @@ MONO = "assets/fonts/IBMPlexMono-Medium.ttf"
 
 W, H = 1600, 1000
 FPS = 30
-MAX_TOTAL_SEC = 286.0  # Stay safely under the 5:00 (300s) exam ceiling.
+MAX_TOTAL_SEC = 292.0  # Stay safely under the 5:00 (300s) ceiling.
+
+FORBIDDEN_GLYPHS = ("★", "●", "→", "←", "↔", "✓", "✔", "✦", "✨")
+
+
+def sanitize_text(text: str) -> str:
+    for g in FORBIDDEN_GLYPHS:
+        if g in text:
+            raise ValueError(f"Unsupported glyph {g!r} in text: {text!r}")
+    return text
+
+
+def wrap_caption(text: str, width: int) -> str:
+    lines = textwrap.wrap(text.strip(), width=width, break_long_words=False, break_on_hyphens=False)
+    return "\n".join(lines[:3])
 
 
 def write_txt(name: str, text: str) -> str:
-    p = TEMP / name
+    sanitize_text(text)
+    p = TEMP / "txt" / name
+    p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(text, encoding="utf-8")
     return str(p.relative_to(ROOT))
 
@@ -51,9 +72,55 @@ def probe_duration(path: Path) -> float:
     return float(out)
 
 
+def build_audio_filter(voice_delay_s: float, total_dur_s: float) -> str:
+    delay_ms = int(round(voice_delay_s * 1000))
+    fade_out_st = max(0.0, total_dur_s - 0.08)
+    return (
+        f"aformat=sample_rates=48000:channel_layouts=stereo,"
+        f"adelay={delay_ms}|{delay_ms},"
+        f"apad=whole_dur={total_dur_s:.3f},"
+        f"atrim=0:{total_dur_s:.3f},"
+        f"afade=t=in:st=0:d=0.05,"
+        f"afade=t=out:st={fade_out_st:.3f}:d=0.06"
+    )
+
+
+def build_live_caption_filters(
+    stem: str,
+    cues: list[dict],
+    voice_delay_s: float,
+    total_dur_s: float,
+    x: int,
+    y: int,
+    font_size: int,
+    line_spacing: int,
+    wrap_width: int,
+) -> list[str]:
+    """Build timed ffmpeg drawtext filters so each spoken sentence appears live in sync."""
+    filters = []
+    n = len(cues)
+    for i, cue in enumerate(cues):
+        wrapped = wrap_caption(cue["subtitle"], width=wrap_width)
+        txt_file = write_txt(f"{stem}_cap_{i}.txt", wrapped)
+        # First caption shows immediately from 0.0s so the subtitle box is never blank.
+        st = 0.0 if i == 0 else max(0.0, voice_delay_s + float(cue["start"]) - 0.06)
+        if i < n - 1:
+            en = max(st + 0.25, voice_delay_s + float(cues[i + 1]["start"]) - 0.06)
+        else:
+            en = total_dur_s + 0.1
+        filters.append(
+            f"drawtext=fontfile={SEMIBOLD}:textfile={txt_file}:fontsize={font_size}:"
+            f"fontcolor={PAPER}:x={x}:y={y}:line_spacing={line_spacing}:"
+            f"enable='between(t,{st:.3f},{en:.3f})'"
+        )
+    return filters
+
+
 def render_title_card(
     out_path: Path,
     duration: float,
+    voice_wav: Path,
+    voice_delay_s: float,
     tag: str,
     title: str,
     subtitle: str,
@@ -68,31 +135,33 @@ def render_title_card(
     title_size = 86 if is_hero else 72
     title_y = 285 if is_hero else 300
     sub_y = 530 if is_hero else 520
-    fade_out = max(0.2, duration - 0.38)
+    fade_out = max(0.2, duration - 0.36)
 
     vf = (
         f"color=c={INK}:s={W}x{H}:r={FPS}:d={duration:.3f},"
-        # Architectural hairline rules top & bottom
         f"drawbox=x=96:y=62:w=1408:h=1:color={RULE}:t=fill,"
         f"drawbox=x=96:y=920:w=1408:h=1:color={RULE}:t=fill,"
-        # Signature lime accent vertical stripe beside headline
         f"drawbox=x=96:y={title_y - 10}:w=10:h=215:color={LIME}:t=fill,"
-        # Top-right subtle geometric corner bracket
         f"drawbox=x=1444:y=86:w=60:h=3:color={LIME}:t=fill,"
         f"drawbox=x=1501:y=86:w=3:h=60:color={LIME}:t=fill,"
-        # Texts
-        f"drawtext=fontfile={MONO}:textfile={f_tag}:fontsize=24:fontcolor={LIME}:x=96:y=92,"
+        f"drawtext=fontfile={MONO}:textfile={f_tag}:fontsize=23:fontcolor={LIME}:x=96:y=92,"
         f"drawtext=fontfile={BLACK}:textfile={f_title}:fontsize={title_size}:fontcolor={PAPER}:x=136:y={title_y}:line_spacing=14,"
-        f"drawtext=fontfile={SEMIBOLD}:textfile={f_sub}:fontsize=28:fontcolor={MUTED}:x=136:y={sub_y}:line_spacing=12,"
+        f"drawtext=fontfile={SEMIBOLD}:textfile={f_sub}:fontsize=27:fontcolor={MUTED}:x=136:y={sub_y}:line_spacing=12,"
         f"drawtext=fontfile={MONO}:textfile={f_foot}:fontsize=19:fontcolor={MUTED}:x=96:y=868,"
-        f"fade=t=in:st=0:d=0.35,fade=t=out:st={fade_out:.3f}:d=0.35"
+        f"fade=t=in:st=0:d=0.32,fade=t=out:st={fade_out:.3f}:d=0.32"
     )
+    af = build_audio_filter(voice_delay_s, duration)
     subprocess.run(
         [
             "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
             "-f", "lavfi", "-i", vf,
+            "-i", str(voice_wav),
+            "-filter_complex", f"[1:a]{af}[aout]",
+            "-map", "0:v", "-map", "[aout]",
             "-c:v", "libx264", "-preset", "medium", "-crf", "20",
             "-pix_fmt", "yuv420p", "-r", str(FPS),
+            "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
+            "-shortest",
             str(out_path),
         ],
         cwd=ROOT,
@@ -105,87 +174,119 @@ def render_scene_clip(
     src_video: Path,
     start: float,
     end: float,
-    speed: float,
+    target_dur: float,
     wide: bool,
     act_tag: str,
     title: str,
-    subtitle: str,
-    badge: str,
-    tech_note: str,
+    takeaway: str,
+    step_label: str,
+    voice_wav: Path,
+    voice_cues: list[dict],
+    voice_delay_s: float,
     progress_ratio: float,
 ):
-    dur = max(0.5, (end - start) / speed)
+    raw_dur = max(0.5, end - start)
+    # Gently adjust video speed to match the presenter's narration naturally.
+    # If the narration is much longer than the raw clip, cap slow-down at 0.62x
+    # and hold the crisp final frame smoothly for the remaining fraction of a second.
+    speed = raw_dur / target_dur
+    tpad_s = 0.0
+    if speed < 0.62:
+        speed = 0.62
+        scaled_dur = raw_dur / speed
+        tpad_s = max(0.0, target_dur - scaled_dur)
+
     f_tag = write_txt(out_path.stem + "_tag.txt", act_tag)
     f_title = write_txt(out_path.stem + "_title.txt", title)
-    f_sub = write_txt(out_path.stem + "_sub.txt", subtitle)
-    f_badge = write_txt(out_path.stem + "_badge.txt", badge)
-    f_note = write_txt(out_path.stem + "_note.txt", tech_note)
+    f_take = write_txt(out_path.stem + "_take.txt", takeaway)
+    f_step = write_txt(out_path.stem + "_step.txt", step_label)
+    f_cap_hdr = write_txt(out_path.stem + "_caphdr.txt", "THUYẾT MINH")
 
     prog_w = max(24, int(1448 * progress_ratio))
-    fade_out = max(0.2, dur - 0.22)
+    fade_out = max(0.2, target_dur - 0.22)
 
     if wide:
-        # Landscape presentation layout: clean top editorial header + wide phone below
-        bg = (
-            f"color=c={INK}:s={W}x{H}:r={FPS}:d={dur:.3f},"
-            f"drawbox=x=76:y=36:w=1448:h=1:color={RULE}:t=fill,"
-            f"drawbox=x=76:y=950:w=1448:h=4:color={RULE}:t=fill,"
-            f"drawbox=x=76:y=950:w={prog_w}:h=4:color={LIME}:t=fill,"
-            f"drawtext=fontfile={MONO}:textfile={f_tag}:fontsize=20:fontcolor={LIME}:x=76:y=52,"
-            f"drawtext=fontfile={BLACK}:textfile={f_title}:fontsize=44:fontcolor={PAPER}:x=76:y=88,"
-            f"drawtext=fontfile={SEMIBOLD}:textfile={f_sub}:fontsize=22:fontcolor={MUTED}:x=76:y=152:line_spacing=8,"
-            f"drawbox=x=190:y=222:w=1220:h=686:color={RULE}:t=2"
+        cap_filters = build_live_caption_filters(
+            out_path.stem, voice_cues, voice_delay_s, target_dur,
+            x=260, y=840, font_size=22, line_spacing=10, wrap_width=76,
         )
+        bg = (
+            f"color=c={INK}:s={W}x{H}:r={FPS}:d={target_dur:.3f},"
+            f"drawbox=x=76:y=34:w=1448:h=1:color={RULE}:t=fill,"
+            f"drawbox=x=76:y=956:w=1448:h=4:color={RULE}:t=fill,"
+            f"drawbox=x=76:y=956:w={prog_w}:h=4:color={LIME}:t=fill,"
+            f"drawtext=fontfile={MONO}:textfile={f_tag}:fontsize=19:fontcolor={LIME}:x=76:y=48,"
+            f"drawtext=fontfile={BLACK}:textfile={f_title}:fontsize=38:fontcolor={PAPER}:x=76:y=80,"
+            # Framed landscape viewport (1136x638 at 232,148)
+            f"drawbox=x=228:y=144:w=1144:h=646:color={RULE}:t=2,"
+            # Sleek live subtitle bar directly under landscape screen
+            f"drawbox=x=228:y=814:w=1144:h=114:color={CARD}:t=fill,"
+            f"drawbox=x=228:y=814:w=5:h=114:color={LIME}:t=fill,"
+            + ",".join(cap_filters)
+        )
+        tpad_filter = f",tpad=stop_mode=clone:stop_duration={tpad_s:.3f}" if tpad_s > 0.02 else ""
         fg = (
             f"[0:v]fps={FPS},trim=start={start:.3f}:end={end:.3f},"
-            f"setpts=(PTS-STARTPTS)/{speed:.4f},fps={FPS},"
-            f"crop=720:404:0:438,scale=1216:682:flags=lanczos,setsar=1[ui]"
+            f"setpts=(PTS-STARTPTS)/{speed:.4f},fps={FPS}{tpad_filter},"
+            f"crop=720:404:0:438,scale=1136:638:flags=lanczos,setsar=1,"
+            f"trim=0:{target_dur:.3f}[ui]"
         )
-        overlay_xy = "192:224"
+        overlay_xy = "232:148"
     else:
-        # Portrait presentation layout: Swiss editorial left column + framed phone right
+        cap_filters = build_live_caption_filters(
+            out_path.stem, voice_cues, voice_delay_s, target_dur,
+            x=104, y=566, font_size=24, line_spacing=12, wrap_width=41,
+        )
         bg = (
-            f"color=c={INK}:s={W}x{H}:r={FPS}:d={dur:.3f},"
-            # Top & bottom rules + live progress track
+            f"color=c={INK}:s={W}x{H}:r={FPS}:d={target_dur:.3f},"
+            # Top & bottom hairlines + live progress track
             f"drawbox=x=76:y=38:w=1448:h=1:color={RULE}:t=fill,"
             f"drawbox=x=76:y=950:w=1448:h=4:color={RULE}:t=fill,"
             f"drawbox=x=76:y=950:w={prog_w}:h=4:color={LIME}:t=fill,"
-            # Left accent bar
-            f"drawbox=x=76:y=218:w=56:h=6:color={LIME}:t=fill,"
-            # Styled subtitle card with left neon-lime vertical stripe
-            f"drawbox=x=76:y=438:w=828:h=214:color={CARD}:t=fill,"
-            f"drawbox=x=76:y=438:w=5:h=214:color={LIME}:t=fill,"
+            # Lime accent bar above headline
+            f"drawbox=x=76:y=194:w=56:h=6:color={LIME}:t=fill,"
+            # Live synchronized subtitle card with lime stripe
+            f"drawbox=x=76:y=512:w=828:h=228:color={CARD}:t=fill,"
+            f"drawbox=x=76:y=512:w=5:h=228:color={LIME}:t=fill,"
             # Phone bezel frame around right viewport (486x864 at 972,66)
             f"drawbox=x=966:y=60:w=498:h=876:color={RULE}:t=2,"
             f"drawbox=x=970:y=64:w=490:h=868:color=0x0A0B09:t=2,"
             # Texts
-            f"drawtext=fontfile={MONO}:textfile={f_tag}:fontsize=21:fontcolor={LIME}:x=76:y=56,"
-            f"drawtext=fontfile={BLACK}:textfile={f_title}:fontsize=52:fontcolor={PAPER}:x=76:y=246:line_spacing=10,"
-            f"drawtext=fontfile={SEMIBOLD}:textfile={f_sub}:fontsize=24:fontcolor={PAPER}:x=104:y=468:line_spacing=13,"
-            f"drawtext=fontfile={MONO}:textfile={f_badge}:fontsize=19:fontcolor={LIME}:x=76:y=690,"
-            f"drawtext=fontfile={REGULAR}:textfile={f_note}:fontsize=21:fontcolor={MUTED}:x=76:y=726:line_spacing=10"
+            f"drawtext=fontfile={MONO}:textfile={f_tag}:fontsize=20:fontcolor={LIME}:x=76:y=56,"
+            f"drawtext=fontfile={BLACK}:textfile={f_title}:fontsize=50:fontcolor={PAPER}:x=76:y=222:line_spacing=10,"
+            f"drawtext=fontfile={REGULAR}:textfile={f_take}:fontsize=22:fontcolor={MUTED}:x=76:y=388:line_spacing=10,"
+            f"drawtext=fontfile={MONO}:textfile={f_cap_hdr}:fontsize=15:fontcolor={LIME}:x=104:y=532,"
+            f"drawtext=fontfile={MONO}:textfile={f_step}:fontsize=17:fontcolor={MUTED}:x=76:y=912,"
+            + ",".join(cap_filters)
         )
+        tpad_filter = f",tpad=stop_mode=clone:stop_duration={tpad_s:.3f}" if tpad_s > 0.02 else ""
         fg = (
             f"[0:v]fps={FPS},trim=start={start:.3f}:end={end:.3f},"
-            f"setpts=(PTS-STARTPTS)/{speed:.4f},fps={FPS},"
-            f"scale=486:864:flags=lanczos,setsar=1[ui]"
+            f"setpts=(PTS-STARTPTS)/{speed:.4f},fps={FPS}{tpad_filter},"
+            f"scale=486:864:flags=lanczos,setsar=1,"
+            f"trim=0:{target_dur:.3f}[ui]"
         )
         overlay_xy = "972:66"
 
+    af = build_audio_filter(voice_delay_s, target_dur)
     filter_complex = (
         f"{bg}[bg];{fg};"
         f"[bg][ui]overlay={overlay_xy}:shortest=1,"
-        f"fade=t=in:st=0:d=0.20,fade=t=out:st={fade_out:.3f}:d=0.20[out]"
+        f"fade=t=in:st=0:d=0.18,fade=t=out:st={fade_out:.3f}:d=0.18[vout];"
+        f"[1:a]{af}[aout]"
     )
 
     subprocess.run(
         [
             "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
             "-i", str(src_video),
+            "-i", str(voice_wav),
             "-filter_complex", filter_complex,
-            "-map", "[out]",
+            "-map", "[vout]", "-map", "[aout]",
             "-c:v", "libx264", "-preset", "medium", "-crf", "21",
             "-pix_fmt", "yuv420p", "-r", str(FPS),
+            "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
+            "-shortest",
             str(out_path),
         ],
         cwd=ROOT,
@@ -194,7 +295,12 @@ def render_scene_clip(
 
 
 def main():
-    cues = json.loads(CUES_FILE.read_text())
+    if not VOICE_MANIFEST.exists():
+        print(f"Missing {VOICE_MANIFEST}. Run tool/generate_voiceover.py first!", file=sys.stderr)
+        sys.exit(1)
+
+    cues = json.loads(CUES_FILE.read_text(encoding="utf-8"))
+    voice = json.loads(VOICE_MANIFEST.read_text(encoding="utf-8"))
     p1 = cues["part1"]
     p2 = cues["part2"]
     d1 = probe_duration(PART1)
@@ -206,234 +312,350 @@ def main():
     def c2(key: str) -> float:
         return min(float(p2[key]), d2)
 
-    # Timeline segments: ("card", ...) or ("clip", ...)
-    # Keeps 3D scenes at lush 1.0x real-time and dynamically paces 2D scenes if needed.
     landscape_in = min(c1("LANDSCAPE") + 0.15, c1("HEATMAP") - 5.0)
     landscape_out = min(landscape_in + 4.4, c1("HEATMAP") - 1.2)
+    # Trim cleanly right after the 3D ticket tilt shimmer (excluding the QA vertical pull).
+    ticket_clean_end = min(168.0, c2("PERSISTENCE"))
 
-    raw_plan = [
-        ("card", 4.2, "ENCORE  ·  DEMO ỨNG DỤNG DI ĐỘNG", "ĐÊM NGOÀI\nTẦN SỐ",
-         "Sơ đồ concert 200 vị trí & Khán đài 3D tương tác thực tế",
-         "FLUTTER 3.50  ·  1 CUSTOMPAINTER  ·  3D PHỐI CẢNH THỰC  ·  ANDROID", True),
-
-        ("card", 2.5, "PHẦN 01 / 05", "SƠ ĐỒ 2D &\nTƯƠNG TÁC CỐT LÕI",
-         "200 vị trí trên một bề mặt Canvas duy nhất · Pan · Pinch · Hit-test",
-         "STANDING (40)  ·  VIP (60)  ·  STANDARD (100)", False),
-
-        ("clip", PART1, 0.0, c1("PINCH"), 1.0, False,
-         "PHẦN 01  ·  SƠ ĐỒ & CHÚ THÍCH", "200 VỊ TRÍ\nTRÊN 1 CANVAS",
-         "Toàn bộ sân khấu, lối đi, quầy FOH và 200 ghế\nvẽ trên một CustomPainter duy nhất.\nBảng chú thích hiển thị 4 trạng thái & số chỗ trống.",
-         "[OK] TIÊU CHÍ CANVAS & BẢNG CHÚ THÍCH",
-         "Phân biệt bằng cả màu sắc lẫn ký hiệu (chấm đặt, X khóa, dấu chọn).", False),
-
-        ("clip", PART1, c1("PINCH"), c1("PAN"), 1.0, False,
-         "PHẦN 01  ·  THU PHÓNG HAI NGÓN", "PINCH-TO-ZOOM\nQUANH TÂM ĐIỂM",
-         "Hai vòng sáng xanh chanh mô phỏng hai ngón tay.\nSơ đồ phóng mượt quanh điểm chạm trung tâm\nvới giới hạn tỷ lệ 1.0× đến 6.0×.",
-         "[OK] TIÊU CHÍ TỌA ĐỘ & ZOOM",
-         "Công thức: newOffset = focalPoint − worldAnchor × newScale.", False),
-
-        ("clip", PART1, c1("PAN"), c1("HIT"), 1.0, False,
-         "PHẦN 01  ·  DI CHUYỂN & MINIMAP", "KÉO GIỚI HẠN BIÊN\n& BẢN ĐỒ THU NHỎ",
-         "Kéo một ngón di chuyển sơ đồ mượt mà,\nluôn giữ bản đồ trong khung nhìn hợp lệ.\nMinimap tự hiện ở góc phải khi zoom sâu.",
-         "[OK] PAN GIỚI HẠN BIÊN + MINIMAP",
-         "Kéo ngược biên phản hồi ngay lập tức, không trễ khung hình.", False),
-
-        ("clip", PART1, c1("HIT"), c1("FILTER_SHEET"), 1.05, False,
-         "PHẦN 01  ·  CHẠM CHỌN CHÍNH XÁC", "HIT-TESTING\nSAU PAN & ZOOM",
-         "Chạm sát mép ghế (+1.5 world unit) vẫn bắt đúng.\nChọn và bỏ chọn trả về nguyên trạng thái gốc;\nchạm ghế Đã đặt / Tạm khóa có hiệu ứng lắc cảnh báo.",
-         "[OK] SPATIAL GRID 64×64 · KIỂM THỬ 200×15",
-         "Dung sai thích ứng pixel màn hình (≤ 4.2 unit), không lấn ghế cạnh.", False),
-
-        ("card", 2.5, "PHẦN 02 / 05", "BỘ LỌC, CUỐNG VÉ\n& XOAY MÀN HÌNH",
-         "Đồng bộ hai chiều · Hoàn tác inline · Reset View · Bố cục Dọc - Ngang",
-         "KHÔNG GIÃN CHỮ KHI CUỘN  ·  GIỮ NGUYÊN TRẠNG THÁI", False),
-
-        ("clip", PART1, c1("FILTER_SHEET"), c1("RESET"), 1.12, False,
-         "PHẦN 02  ·  LỌC & BOTTOM SHEET", "ĐỒNG BỘ 2 CHIỀU\n& HOÀN TÁC INLINE",
-         "Lọc khu vực làm mờ ghế ngoài điều kiện.\nKéo mở cuống vé: định vị ghế kèm vòng sóng kép,\nxóa ghế có ngay dải Hoàn tác, xử lý rõ lọc 0 kết quả.",
-         "[OK] EXPANDABLE SHEET & ĐỒNG BỘ HAI CHIỀU",
-         "Header ghim kèm đồng hồ giữ chỗ 05:00; Hoàn tác không che nút.", False),
-
-        ("clip", PART1, c1("RESET"), c1("ROTATE"), 1.0, False,
-         "PHẦN 02  ·  ĐẶT LẠI GÓC NHÌN", "RESET VIEW\nCHUYỂN ĐỘNG MƯỢT",
-         "Nút tâm ngắm đưa sơ đồ về tỷ lệ 1.0× trong 360 ms.\nChỉ đặt lại góc nhìn — giữ nguyên hoàn toàn\nbộ lọc đang bật và danh sách ghế đã chọn.",
-         "[OK] RESET VIEW AN TOÀN TRẠNG THÁI",
-         "Tự động hủy animation nếu người dùng chạm can thiệp giữa chừng.", False),
-
-        ("clip", PART1, c1("ROTATE"), landscape_in, 1.15, False,
-         "PHẦN 02  ·  THÍCH ỨNG XOAY MÀN HÌNH", "CHUYỂN SANG\nCHẾ ĐỘ NGANG",
-         "Xoay thiết bị khi đang phóng to, bật lọc và có lựa chọn.\nToàn bộ trạng thái và tâm nhìn đều được giữ nguyên.",
-         "[OK] BẢO TOÀN STATE KHI XOAY",
-         "MapController đặt trên vòng đời Scaffold nên không bị tái tạo.", False),
-
-        ("clip", PART1, landscape_in, landscape_out, 1.0, True,
-         "PHẦN 02  ·  CHẾ ĐỘ MÀN HÌNH NGANG (LANDSCAPE)", "BỐ CỤC HAI CỘT · PANEL DANH SÁCH BÊN PHẢI",
-         "Sơ đồ tương tác bên trái, danh sách ghế đã chọn bên phải — giữ nguyên lựa chọn, bộ lọc và mức zoom.",
-         "[OK] RESPONSIVE DỌC & NGANG", "", False),
-
-        ("clip", PART1, landscape_out, c1("HEATMAP"), 1.25, False,
-         "PHẦN 02  ·  TRỞ VỀ CHẾ ĐỘ DỌC", "KHÔI PHỤC BỐ CỤC\nKHÔNG MẤT DỮ LIỆU",
-         "Xoay lại màn dọc: danh sách mượt mà trở về cuống vé.\nXóa bộ lọc để sẵn sàng trải nghiệm tính năng nâng cao.",
-         "[OK] ỔN ĐỊNH QUA MỌI HƯỚNG MÀN HÌNH",
-         "Tỷ lệ zoom tương đối (scale / minScale) bảo toàn chính xác.", False),
-
-        ("card", 2.5, "PHẦN 03 / 05  ·  TÍNH NĂNG MỚI", "BẢN ĐỒ TẦM NHÌN\n& GỢI Ý THÔNG MINH",
-         "Phân tích hình học 3D · Heatmap tầm nhìn · Tìm nhóm ghế liền kề 1 chạm",
-         "THUẬT TOÁN CHỌN CỤM GHẾ KHÔNG CẮT NGANG LỐI ĐI", False),
-
-        ("clip", PART1, c1("HEATMAP"), c1("SMART_FINDER"), 1.0, False,
-         "PHẦN 03  ·  PHÂN TÍCH GÓC NHÌN", "BẢN ĐỒ TẦM NHÌN\n(HEATMAP)",
-         "Bật nút Tầm nhìn để trực quan hóa độ đẹp từng ghế\ntheo khoảng cách, cao độ và góc lệch tới sân khấu:\nXanh lá (90+ vàng) · Vàng (cân bằng) · Cam (góc rộng).",
-         "[+] PHÂN TÍCH TỪ HÌNH HỌC 3D THỰC",
-         "Chấm điểm tự động toàn bộ 200 vị trí ngay khi khởi tạo.", False),
-
-        ("clip", PART1, c1("SMART_FINDER"), c1("END"), 1.0, False,
-         "PHẦN 03  ·  CHỌN NHÓM 1 CHẠM", "GỢI Ý CHỖ NGỒI\nLIỀN KỀ ĐẸP NHẤT",
-         "Chọn số người (1–6 ghế), khu vực và tiêu chí ưu tiên.\nHệ thống tự tìm cụm ghế cùng hàng không qua lối đi\n(VP-A03 đến VP-A05 · 95/100) và phóng thẳng tới vị trí.",
-         "[+] CHỌN NHANH NHÓM BẠN BÈ",
-         "Tự động bật đồng hồ giữ chỗ 05:00 và Minimap định vị.", False),
-
-        # ==================== HERO ACT: 3D CONCERT ARENA ====================
-        ("card", 3.0, "PHẦN 04 / 05  ·  ĐIỂM NHẤN ĐỘC ĐÁO", "TRẢI NGHIỆM\nKHÁN ĐÀI 3D THỰC TẾ",
-         "Đứng trong sân vận động thật trước khi đặt vé:\nGóc nhìn từ từng ghế · Toàn cảnh 360° · Bay tham quan · So sánh 2 ghế",
-         "CAMERA PHỐI CẢNH 3D  ·  CẮT MẶT PHẲNG GẦN  ·  RAYCAST CHẠM GHẾ TRỰC TIẾP", False),
-
-        ("clip", PART2, c2("3D_POV"), c2("3D_ATMO"), 1.0, False,
-         "PHẦN 04  ·  GÓC NHÌN 3D TỪ GHẾ VIP", "NGỒI TẠI VP-A04\nXOAY ĐẦU NHÌN QUANH",
-         "Camera đặt đúng cao độ mắt (+2.6 m) tại VP-A04.\nKéo ngón tay nhìn quanh có quán tính: thấy sàn catwalk,\nmàn LED sóng âm, 2 màn IMAG phát LIVE & radar FOV.",
-         "[+] PHỐI CẢNH 3D TÍNH TỪ TỌA ĐỘ GHẾ THẬT",
-         "Radar góc trên-phải quay hình nón góc nhìn theo thời gian thực.", True),
-
-        ("clip", PART2, c2("3D_ATMO"), c2("3D_ZONES"), 1.0, False,
-         "PHẦN 04  ·  3 BẦU KHÔNG KHÍ SÂN KHẤU", "MỞ MÀN · ĐANG DIỄN\n& CAO TRÀO ENCORE",
-         "Chuyển tức thì 3 khoảnh khắc ánh sáng:\nMở màn (rõ kiến trúc & lối thoát hiểm), Đang diễn\n(8 đèn quét volumetric) và Cao trào (pháo sáng + lightstick).",
-         "[+] PHÁO SÁNG · HOA GIẤY 3D · BIỂN LIGHTSTICK",
-         "Khán giả viền sáng rim-light phản ánh đúng các ghế đã được đặt.", True),
-
-        ("clip", PART2, c2("3D_ZONES"), c2("3D_ORBIT"), 1.0, False,
-         "PHẦN 04  ·  NHẢY TẦNG & ĐI BỘ 4 HƯỚNG", "SO SÁNH TRỰC QUAN\n3 TẦNG KHÁN ĐÀI",
-         "Nhảy 1 chạm từ sàn Standing (9.9 m nhìn lên ca sĩ)\nlên khán đài Standard (+6.3 m nhìn xuống 3 ghế VIP sáng).\nDùng 4 phím mũi tên bước qua từng ghế & hàng trong 3D.",
-         "[+] STANDING · VIP · STANDARD KHÁC BIỆT RÕ RỆT",
-         "Ghế VIP & Standard dựng khối 3D có tay vịn và lưng ghế nổi.", True),
-
-        ("clip", PART2, c2("3D_ORBIT"), c2("3D_TOUR"), 1.0, False,
-         "PHẦN 04  ·  TOÀN CẢNH 3D & CHẠM BAY TỚI", "XOAY 360° & CHẠM\nTHẲNG GHẾ TRONG 3D",
-         "Xoay toàn cảnh 360° thấy trọn 200 ghế bậc thang,\ngiàn truss đan chéo, loa line-array & 3 cột sáng ghế chọn.\nChạm thẳng vào ghế trong 3D: camera bay vòng cung ngồi vào!",
-         "[+] RAYCAST CHẠM GHẾ 3D + KHUNG KHÓA MỤC TIÊU",
-         "Không cần rời không gian 3D để chọn và kiểm tra vị trí khác.", True),
-
-        ("clip", PART2, c2("3D_TOUR"), c2("3D_COMPARE"), 1.0, False,
-         "PHẦN 04  ·  BAY THAM QUAN TỰ ĐỘNG", "DRONE BAY QUANH\nSÂN VẬN ĐỘNG 3D",
-         "Chế độ Bay tham quan đưa camera lượn mượt theo đường\ncong Catmull-Rom từ sàn Standing, vòng qua màn IMAG\nlên đỉnh khán đài Standard — chạm lúc nào để tự lái.",
-         "[+] QUỸ ĐẠO CAMERA ĐIỆN ẢNH",
-         "Trải nghiệm không gian đêm diễn sống động ở 60 fps mượt mà.", True),
-
-        ("clip", PART2, c2("3D_COMPARE"), c2("SEARCH_REVIEW"), 1.0, False,
-         "PHẦN 04  ·  ĐỐI CHIẾU SONG SONG", "SO SÁNH 2 GHẾ 3D\nXOAY ĐỒNG BỘ",
-         "Chia đôi màn hình so sánh trực tiếp VP-A04 (95đ · 13°)\nvà VP-A03 (91đ · 19°) kèm huy hiệu ĐẸP HƠN.\nKéo ngón tay để xoay đồng bộ cả hai góc nhìn cùng lúc!",
-         "[+] RA QUYẾT ĐỊNH CHỌN GHẾ TỰ TIN",
-         "Hiển thị chính xác độ lệch góc, khoảng cách và cao độ từng ghế.", True),
-
-        # ==================== ACT V: TICKET & STABILITY ====================
-        ("card", 2.5, "PHẦN 05 / 05", "TÌM MÃ, IN VÉ QR\n& ĐỘ MƯỢT BỀN VỮNG",
-         "Tìm mã ghế · Trượt in vé ánh kim · Mã QR Canvas · Không giãn chữ · Lưu bền",
-         "SHARED PREFERENCES SNAPSHOT  ·  ZERO-STRETCH SCROLL", False),
-
-        ("clip", PART2, c2("SEARCH_REVIEW"), c2("TICKET_QR"), 1.05, False,
-         "PHẦN 05  ·  TÌM MÃ & KIỂM TRA VÉ", "TỪ MÃ VỊ TRÍ ĐẾN\nXÁC NHẬN ĐẶT VÉ",
-         "Tìm nhanh theo mã (VP-A04) kèm điểm tầm nhìn.\nMàn Kiểm tra lựa chọn liệt kê đầy đủ hạng vé, điểm nhìn,\nđồng hồ giữ chỗ 5 phút và tổng tiền rõ ràng.",
-         "[OK] TÌM KIẾM NHANH & LUỒNG ĐẶT VÉ HOÀN CHỈNH",
-         "Xử lý an toàn lỗi lưu, chặn bấm xác nhận trùng.", False),
-
-        ("clip", PART2, c2("TICKET_QR"), c2("PERSISTENCE"), 1.0, False,
-         "PHẦN 05  ·  NGHI THỨC IN VÉ & QR", "TRƯỢT IN ÁNH KIM\n& THẺ VÉ NGHIÊNG 3D",
-         "Xác nhận tạo hiệu ứng vé trượt ra từ khe máy in\nkèm vệt ánh kim xanh chanh và mã QR vẽ bằng Canvas.\nVuốt ngang nghiêng thẻ 3D; kéo dọc mạnh chữ KHÔNG giãn!",
-         "[+] KHÔNG GIÃN CHỮ OVERSCROLL + MÃ QR CANVAS",
-         "Hỗ trợ xem lại 3D từ vé và Hủy vé để trả chỗ về trống.", True),
-
-        ("clip", PART2, c2("PERSISTENCE"), c2("END"), 1.0, False,
-         "PHẦN 05  ·  LƯU TRỮ BỀN VỮNG", "KHÔI PHỤC VÉ MẪU\nSAU KHỞI ĐỘNG LẠI",
-         "Khởi động lại ứng dụng: các vị trí đã đặt tự động khóa\ntrên sơ đồ và toàn bộ vé mẫu kèm mã QR vẫn nguyên vẹn\ntrong Ví của tôi cùng bộ đếm ngược ngày diễn.",
-         "[OK] 38/38 TEST ĐẠT · 0 CRASH QUA 1.500 MONKEY",
-         "Sẵn sàng biên dịch, cài APK release và trải nghiệm mượt mà.", False),
-
-        ("card", 3.6, "ENCORE  ·  ĐÊM NGOÀI TẦN SỐ", "CẢM ƠN THẦY CÔ\nVÀ CÁC BẠN",
-         "Ứng dụng Sơ đồ Concert Tương tác 2D & Khán đài 3D bằng Flutter",
-         "200 VỊ TRÍ · 1 CANVAS · 3D PHỐI CẢNH THỰC · MÃ NGUỒN & KIỂM THỬ ĐẦY ĐỦ", True),
+    # Product walkthrough plan (pure user-centric storytelling, zero QA/dev jargon).
+    plan = [
+        # --- INTRO ---
+        {
+            "kind": "card", "id": "00_intro", "min_dur": 4.2, "is_hero": True,
+            "tag": "ENCORE  ·  GIỚI THIỆU ỨNG DỤNG",
+            "title": "ĐÊM NGOÀI\nTẦN SỐ",
+            "sub": "Trải nghiệm chọn chỗ và khám phá không gian sân khấu 3D",
+            "foot": "SƠ ĐỒ 200 VỊ TRÍ  ·  KHÁN ĐÀI 3D TRỰC QUAN  ·  VÉ ĐIỆN TỬ QR",
+        },
+        # --- ACT 01 ---
+        {
+            "kind": "card", "id": "01_act1_card", "min_dur": 2.8, "is_hero": False,
+            "tag": "PHẦN 01 / 05",
+            "title": "KHÁM PHÁ SƠ ĐỒ\n& CHỌN CHỖ NGỒI",
+            "sub": "Sơ đồ 200 vị trí · Thu phóng hai ngón · Di chuyển · Phản hồi tức thì",
+            "foot": "STANDING (40)  ·  VIP (60)  ·  STANDARD (100)",
+        },
+        {
+            "kind": "clip", "id": "02_overview_legend", "src": PART1,
+            "start": 0.0, "end": c1("PINCH"), "wide": False, "keep_realtime": False,
+            "tag": "PHẦN 01  ·  TỔNG QUAN SƠ ĐỒ",
+            "title": "TOÀN CẢNH\n200 VỊ TRÍ",
+            "takeaway": "Quan sát rõ sân khấu, lối đi, 3 khu vực vé\nvà số chỗ còn trống ngay trên màn hình chính.",
+            "step": "CHƯƠNG 01 / 05  ·  SƠ ĐỒ & CHÚ THÍCH",
+        },
+        {
+            "kind": "clip", "id": "03_pinch_zoom", "src": PART1,
+            "start": c1("PINCH"), "end": c1("PAN"), "wide": False, "keep_realtime": False,
+            "tag": "PHẦN 01  ·  THU PHÓNG HAI NGÓN",
+            "title": "PHÓNG TO MƯỢT MÀ\nTHEO ĐIỂM CHẠM",
+            "takeaway": "Thu phóng tự nhiên quanh điểm chạm hai ngón\nđể quan sát rõ từng hàng ghế và mã vị trí.",
+            "step": "CHƯƠNG 01 / 05  ·  PINCH-TO-ZOOM",
+        },
+        {
+            "kind": "clip", "id": "04_pan_minimap", "src": PART1,
+            "start": c1("PAN"), "end": c1("HIT"), "wide": False, "keep_realtime": False,
+            "tag": "PHẦN 01  ·  DI CHUYỂN & ĐỊNH VỊ",
+            "title": "LƯỚT QUANH KHÁN ĐÀI\nVỚI BẢN ĐỒ THU NHỎ",
+            "takeaway": "Di chuyển linh hoạt mọi góc sân vận động;\nbản đồ thu nhỏ tự động hỗ trợ định vị khi phóng sâu.",
+            "step": "CHƯƠNG 01 / 05  ·  DI CHUYỂN & MINIMAP",
+        },
+        {
+            "kind": "clip", "id": "05_select_feedback", "src": PART1,
+            "start": c1("HIT"), "end": c1("FILTER_SHEET"), "wide": False, "keep_realtime": False,
+            "tag": "PHẦN 01  ·  CHỌN CHỖ TRỰC TIẾP",
+            "title": "CHẠM CHỌN GHẾ\nPHẢN HỒI TỨC THÌ",
+            "takeaway": "Chạm chọn và bỏ chọn mượt mà ngay sau khi phóng to;\nphản hồi rõ ràng khi chạm ghế đã đặt hay tạm khóa.",
+            "step": "CHƯƠNG 01 / 05  ·  CHỌN & BỎ CHỌN",
+        },
+        # --- ACT 02 ---
+        {
+            "kind": "card", "id": "06_act2_card", "min_dur": 2.8, "is_hero": False,
+            "tag": "PHẦN 02 / 05",
+            "title": "BỘ LỌC, CUỐNG VÉ\n& XOAY MÀN HÌNH",
+            "sub": "Lọc hạng vé · Danh sách đồng bộ · Hoàn tác 1 chạm · Giao diện Ngang",
+            "foot": "GIỮ NGUYÊN LỰA CHỌN VÀ GÓC NHÌN TRONG MỌI THAO TÁC",
+        },
+        {
+            "kind": "clip", "id": "07_filter_sheet", "src": PART1,
+            "start": c1("FILTER_SHEET"), "end": c1("RESET"), "wide": False, "keep_realtime": False,
+            "tag": "PHẦN 02  ·  LỌC & CUỐNG VÉ ĐỒNG BỘ",
+            "title": "LỌC KHU VỰC &\nQUẢN LÝ LỰA CHỌN",
+            "takeaway": "Lọc nhanh theo hạng vé, mở cuống vé xem tổng tiền,\nđịnh vị tức thì trên sơ đồ và hoàn tác chỉ bằng 1 chạm.",
+            "step": "CHƯƠNG 02 / 05  ·  BỘ LỌC & BOTTOM SHEET",
+        },
+        {
+            "kind": "clip", "id": "08_reset_view", "src": PART1,
+            "start": c1("RESET"), "end": c1("ROTATE"), "wide": False, "keep_realtime": False,
+            "tag": "PHẦN 02  ·  ĐẶT LẠI GÓC NHÌN",
+            "title": "MỘT CHẠM VỀ\nGÓC NHÌN TOÀN CẢNH",
+            "takeaway": "Thu gọn sơ đồ về toàn cảnh êm ái mà không làm\nmất bộ lọc hay danh sách ghế bạn đang giữ.",
+            "step": "CHƯƠNG 02 / 05  ·  RESET VIEW",
+        },
+        {
+            "kind": "clip", "id": "09_rotate_to_land", "src": PART1,
+            "start": c1("ROTATE"), "end": landscape_in, "wide": False, "keep_realtime": False,
+            "tag": "PHẦN 02  ·  THÍCH ỨNG XOAY MÀN HÌNH",
+            "title": "LINH HOẠT XOAY\nMÀN HÌNH NGANG",
+            "takeaway": "Tự động tối ưu không gian hiển thị khi người dùng\nxoay ngang điện thoại trong lúc đang chọn chỗ.",
+            "step": "CHƯƠNG 02 / 05  ·  XOAY MÀN HÌNH",
+        },
+        {
+            "kind": "clip", "id": "10_landscape", "src": PART1,
+            "start": landscape_in, "end": landscape_out, "wide": True, "keep_realtime": False,
+            "tag": "PHẦN 02  ·  CHẾ ĐỘ MÀN HÌNH NGANG",
+            "title": "BỐ CỤC HAI CỘT TIỆN LỢI TRÊN MÀN HÌNH NGANG",
+            "takeaway": "",
+            "step": "CHƯƠNG 02 / 05  ·  CHẾ ĐỘ NGANG",
+        },
+        {
+            "kind": "clip", "id": "11_back_portrait", "src": PART1,
+            "start": landscape_out, "end": c1("HEATMAP"), "wide": False, "keep_realtime": False,
+            "tag": "PHẦN 02  ·  TRỞ VỀ MÀN DỌC",
+            "title": "CHUYỂN LẠI MÀN DỌC\nLIỀN MẠCH DỮ LIỆU",
+            "takeaway": "Mọi ghế đang chọn, bộ lọc và vị trí trên sơ đồ\nđều được bảo toàn xuyên suốt quá trình xoay.",
+            "step": "CHƯƠNG 02 / 05  ·  BẢO TOÀN TRẠNG THÁI",
+        },
+        # --- ACT 03 ---
+        {
+            "kind": "card", "id": "12_act3_card", "min_dur": 2.8, "is_hero": False,
+            "tag": "PHẦN 03 / 05  ·  TRỢ LÝ CHỌN CHỖ",
+            "title": "BẢN ĐỒ TẦM NHÌN\n& GỢI Ý NHÓM GHẾ",
+            "sub": "Đánh giá góc nhìn trực quan · Tìm cụm ghế liền kề đẹp nhất trong 1 chạm",
+            "foot": "CHỌN CHỖ THÔNG MINH CHO CÁ NHÂN VÀ NHÓM BẠN",
+        },
+        {
+            "kind": "clip", "id": "13_heatmap", "src": PART1,
+            "start": c1("HEATMAP"), "end": c1("SMART_FINDER"), "wide": False, "keep_realtime": False,
+            "tag": "PHẦN 03  ·  PHÂN TÍCH TẦM NHÌN",
+            "title": "BẢN ĐỒ TẦM NHÌN\nTRỰC QUAN THEO MÀU",
+            "takeaway": "Nhận diện tức thì những hàng ghế có góc nhìn đẹp nhất\nhướng về sân khấu qua thang màu xanh, vàng, cam.",
+            "step": "CHƯƠNG 03 / 05  ·  BẢN ĐỒ TẦM NHÌN",
+        },
+        {
+            "kind": "clip", "id": "14_smart_finder", "src": PART1,
+            "start": c1("SMART_FINDER"), "end": c1("END"), "wide": False, "keep_realtime": False,
+            "tag": "PHẦN 03  ·  GỢI Ý NHÓM BẠN",
+            "title": "GỢI Ý CỤM GHẾ\nLIỀN KỀ ĐẸP NHẤT",
+            "takeaway": "Chỉ cần chọn số người đi cùng — ứng dụng tự tìm\nnhóm ghế ngồi cạnh nhau đẹp nhất và đưa bạn tới nơi.",
+            "step": "CHƯƠNG 03 / 05  ·  GỢI Ý THÔNG MINH",
+        },
+        # --- ACT 04 (3D HERO SHOWCASE) ---
+        {
+            "kind": "card", "id": "15_act4_card", "min_dur": 3.5, "is_hero": True,
+            "tag": "PHẦN 04 / 05  ·  ĐIỂM NHẤN ĐẶC BIỆT",
+            "title": "TRẢI NGHIỆM\nKHÁN ĐÀI 3D",
+            "sub": "Ngồi thử từng ghế · Ba khoảnh khắc ánh sáng · Toàn cảnh 360° · So sánh 2 ghế",
+            "foot": "HÌNH DUNG CHÂN THỰC KHÔNG GIAN SÂN KHẤU TRƯỚC KHI ĐẶT VÉ",
+        },
+        {
+            "kind": "clip", "id": "16_3d_pov", "src": PART2,
+            "start": c2("3D_POV"), "end": c2("3D_ATMO"), "wide": False, "keep_realtime": True,
+            "tag": "PHẦN 04  ·  GÓC NHÌN TỪ CHỖ NGỒI",
+            "title": "NGỒI THỬ TẠI GHẾ\nXOAY ĐẦU NHÌN QUANH",
+            "takeaway": "Cảm nhận đúng khoảng cách và tầm mắt tại VP-A04\nvới sân khấu chữ T, màn LED sóng âm và radar góc nhìn.",
+            "step": "CHƯƠNG 04 / 05  ·  GÓC NHÌN GHẾ VIP",
+        },
+        {
+            "kind": "clip", "id": "17_3d_atmo", "src": PART2,
+            "start": c2("3D_ATMO"), "end": c2("3D_ZONES"), "wide": False, "keep_realtime": True,
+            "tag": "PHẦN 04  ·  ÁNH SÁNG ĐÊM DIỄN",
+            "title": "BA KHOẢNH KHẮC\nKHÔNG KHÍ SÂN KHẤU",
+            "takeaway": "Chuyển đổi tức thì giữa Mở màn, Đang diễn\nvà Cao trào Encore rực rỡ pháo sáng, lightstick.",
+            "step": "CHƯƠNG 04 / 05  ·  MỞ MÀN · ĐANG DIỄN · CAO TRÀO",
+        },
+        {
+            "kind": "clip", "id": "18_3d_zones", "src": PART2,
+            "start": c2("3D_ZONES"), "end": c2("3D_ORBIT"), "wide": False, "keep_realtime": True,
+            "tag": "PHẦN 04  ·  KHÁM PHÁ BA TẦNG KHÁN ĐÀI",
+            "title": "NHẢY TẦNG 1 CHẠM\n& DẠO QUANH KHÁN ĐÀI",
+            "takeaway": "Cảm nhận sự khác biệt rõ rệt giữa sàn Standing,\nkhu VIP và khán đài Standard; di chuyển 4 hướng tự do.",
+            "step": "CHƯƠNG 04 / 05  ·  STANDING · VIP · STANDARD",
+        },
+        {
+            "kind": "clip", "id": "19_3d_orbit", "src": PART2,
+            "start": c2("3D_ORBIT"), "end": c2("3D_TOUR"), "wide": False, "keep_realtime": True,
+            "tag": "PHẦN 04  ·  TOÀN CẢNH 360 ĐỘ",
+            "title": "XOAY 360° & CHẠM\nTHẲNG GHẾ BAY TỚI",
+            "takeaway": "Xoay quanh cả sân vận động 3D để bao quát 200 ghế,\nchạm thẳng vào bất kỳ ghế nào để bay xuống ngồi thử.",
+            "step": "CHƯƠNG 04 / 05  ·  TOÀN CẢNH 3D & CHẠM GHẾ",
+        },
+        {
+            "kind": "clip", "id": "20_3d_tour", "src": PART2,
+            "start": c2("3D_TOUR"), "end": c2("3D_COMPARE"), "wide": False, "keep_realtime": True,
+            "tag": "PHẦN 04  ·  BAY THAM QUAN TỰ ĐỘNG",
+            "title": "BAY THAM QUAN\nQUANH SÂN VẬN ĐỘNG",
+            "takeaway": "Ngắm trọn không gian đêm nhạc theo góc quay flycam\ntự động lượn quanh sàn diễn và các tầng khán đài.",
+            "step": "CHƯƠNG 04 / 05  ·  BAY THAM QUAN",
+        },
+        {
+            "kind": "clip", "id": "21_3d_compare", "src": PART2,
+            "start": c2("3D_COMPARE"), "end": c2("SEARCH_REVIEW"), "wide": False, "keep_realtime": True,
+            "tag": "PHẦN 04  ·  SO SÁNH TRỰC QUAN",
+            "title": "SO SÁNH HAI GHẾ 3D\nXOAY ĐỒNG BỘ",
+            "takeaway": "Đặt hai góc nhìn cạnh nhau kèm gợi ý vị trí đẹp hơn;\nkéo xoay đồng bộ cả hai màn hình để dễ chọn lựa.",
+            "step": "CHƯƠNG 04 / 05  ·  SO SÁNH 2 GHẾ",
+        },
+        # --- ACT 05 ---
+        {
+            "kind": "card", "id": "22_act5_card", "min_dur": 2.8, "is_hero": False,
+            "tag": "PHẦN 05 / 05",
+            "title": "TÌM KIẾM & NHẬN\nVÉ ĐIỆN TỬ QR",
+            "sub": "Tìm nhanh theo mã ghế · Kiểm tra đơn vé · Thẻ vé điện tử lưu trên máy",
+            "foot": "HOÀN TẤT ĐẶT VÉ TRỌN VẸN CHỈ TRONG VÀI CHẠM",
+        },
+        {
+            "kind": "clip", "id": "23_search_review", "src": PART2,
+            "start": c2("SEARCH_REVIEW"), "end": c2("TICKET_QR"), "wide": False, "keep_realtime": False,
+            "tag": "PHẦN 05  ·  TÌM MÃ & KIỂM TRA VÉ",
+            "title": "TÌM NHANH THEO MÃ\n& KIỂM TRA ĐƠN VÉ",
+            "takeaway": "Tra cứu ghế theo mã vị trí kèm điểm tầm nhìn,\nrà soát đầy đủ danh sách và tổng tiền trước khi xác nhận.",
+            "step": "CHƯƠNG 05 / 05  ·  TÌM KIẾM & XÁC NHẬN",
+        },
+        {
+            "kind": "clip", "id": "24_ticket_qr", "src": PART2,
+            "start": c2("TICKET_QR"), "end": ticket_clean_end, "wide": False, "keep_realtime": True,
+            "tag": "PHẦN 05  ·  NHẬN VÉ ĐIỆN TỬ",
+            "title": "HIỆU ỨNG IN VÉ &\nTHẺ VÉ QR NGHIÊNG 3D",
+            "takeaway": "Chiếc vé trượt ra sắc nét kèm ánh kim và mã QR;\nvuốt nghiêng thẻ nổi 3D, xem lại góc nhìn hoặc hủy vé.",
+            "step": "CHƯƠNG 05 / 05  ·  VÉ ĐIỆN TỬ QR",
+        },
+        {
+            "kind": "clip", "id": "25_persistence", "src": PART2,
+            "start": c2("PERSISTENCE"), "end": c2("END"), "wide": False, "keep_realtime": False,
+            "tag": "PHẦN 05  ·  VÍ VÉ CỦA TÔI",
+            "title": "LƯU VÉ TRÊN MÁY\nĐẾM NGƯỢC ĐÊM DIỄN",
+            "takeaway": "Mở lại ứng dụng bất cứ lúc nào: toàn bộ vé đã đặt\ncùng bộ đếm ngược ngày diễn luôn sẵn sàng trong ví.",
+            "step": "CHƯƠNG 05 / 05  ·  VÉ CỦA TÔI",
+        },
+        # --- OUTRO ---
+        {
+            "kind": "card", "id": "26_outro", "min_dur": 4.2, "is_hero": True,
+            "tag": "ENCORE  ·  ĐÊM NGOÀI TẦN SỐ",
+            "title": "CẢM ƠN CÁC BẠN\nĐÃ THEO DÕI",
+            "sub": "Ứng dụng sơ đồ concert 2D tương tác & khám phá khán đài 3D",
+            "foot": "SƠ ĐỒ 200 VỊ TRÍ  ·  KHÁN ĐÀI 3D TRỰC QUAN  ·  VÉ ĐIỆN TỬ QR",
+        },
     ]
 
-    # Check total duration budget and gently adjust only non-3D clip speeds if > MAX_TOTAL_SEC.
-    def total_dur(plan):
-        t = 0.0
-        for item in plan:
-            if item[0] == "card":
-                t += item[1]
-            else:
-                t += max(0.5, (item[3] - item[2]) / item[4])
-        return t
+    # Compute exact voice-locked target duration for every segment.
+    for item in plan:
+        v = voice[item["id"]]
+        vdur = float(v["duration"])
+        item["voice_wav"] = ROOT / v["wav"]
+        item["voice_cues"] = v["cues"]
+        if item["kind"] == "card":
+            lead = 0.18
+            tail = 0.24
+            item["voice_delay"] = lead
+            item["target_dur"] = max(item["min_dur"], lead + vdur + tail)
+        else:
+            lead = 0.18
+            tail = 0.22
+            min_voice_dur = lead + vdur + tail
+            raw_dur = max(0.5, item["end"] - item["start"])
+            item["voice_delay"] = lead
+            item["min_voice_dur"] = min_voice_dur
+            item["raw_dur"] = raw_dur
+            # Prefer real-time visual pacing unless voiceover needs slightly more room.
+            item["target_dur"] = max(raw_dur, min_voice_dur)
 
-    raw_total = total_dur(raw_plan)
-    print(f"Initial planned duration: {raw_total:.2f}s ({int(raw_total)//60}:{int(raw_total)%60:02d})", flush=True)
-    if raw_total > MAX_TOTAL_SEC:
-        non3d_dur = sum(
-            max(0.5, (it[3] - it[2]) / it[4])
-            for it in raw_plan if it[0] == "clip" and not it[11]
-        )
-        fixed_dur = raw_total - non3d_dur
-        target_non3d = max(40.0, MAX_TOTAL_SEC - fixed_dur)
-        factor = non3d_dur / target_non3d
-        adjusted = []
-        for it in raw_plan:
-            if it[0] == "clip" and not it[11]:
-                it = (*it[:4], it[4] * factor, *it[5:])
-            adjusted.append(it)
-        raw_plan = adjusted
-        new_total = total_dur(raw_plan)
-        print(f"Adjusted non-3D speed x{factor:.2f} -> final duration: {new_total:.2f}s ({int(new_total)//60}:{int(new_total)%60:02d})", flush=True)
+    # Check total duration budget; if > MAX_TOTAL_SEC, gently trim ONLY slack
+    # (never trimming below min_voice_dur so zero words are ever cut!).
+    total_est = sum(it["target_dur"] for it in plan)
+    print(f"Initial voice-synced duration: {total_est:.2f}s ({int(total_est)//60}:{int(total_est)%60:02d})", flush=True)
+    if total_est > MAX_TOTAL_SEC:
+        slack_clips = [
+            it for it in plan
+            if it["kind"] == "clip" and it["target_dur"] > it["min_voice_dur"] + 0.3
+        ]
+        total_slack = sum(it["target_dur"] - it["min_voice_dur"] for it in slack_clips)
+        excess = total_est - MAX_TOTAL_SEC
+        if total_slack > 0:
+            trim_ratio = min(1.0, excess / total_slack)
+            for it in slack_clips:
+                slack = it["target_dur"] - it["min_voice_dur"]
+                # Preserve more breathing room on 3D hero clips than 2D clips.
+                weight = 0.72 if it["keep_realtime"] else 1.0
+                it["target_dur"] -= slack * min(1.0, trim_ratio * weight)
+        # Re-check if still slightly above budget; trim slack proportionally across all slack clips.
+        total_est2 = sum(it["target_dur"] for it in plan)
+        if total_est2 > MAX_TOTAL_SEC:
+            excess2 = total_est2 - MAX_TOTAL_SEC
+            rem_slack = sum(max(0.0, it["target_dur"] - it["min_voice_dur"]) for it in slack_clips)
+            if rem_slack > 0:
+                r2 = min(1.0, excess2 / rem_slack)
+                for it in slack_clips:
+                    s = max(0.0, it["target_dur"] - it["min_voice_dur"])
+                    it["target_dur"] -= s * r2
+        final_est = sum(it["target_dur"] for it in plan)
+        print(f"Paced cleanly to: {final_est:.2f}s ({int(final_est)//60}:{int(final_est)%60:02d})", flush=True)
 
-    # Render each segment cleanly as an intermediate H.264 clip, then concat seamlessly!
-    clips_dir = TEMP / "clips"
+    clips_dir = TEMP / "clips_narrated"
     clips_dir.mkdir(exist_ok=True)
     clip_paths = []
     timeline_rows = []
     elapsed = 0.0
-    total_clips = sum(1 for it in raw_plan if it[0] == "clip")
+    total_clips = sum(1 for it in plan if it["kind"] == "clip")
     clip_idx = 0
 
-    for idx, item in enumerate(raw_plan):
+    for idx, item in enumerate(plan):
         out_clip = clips_dir / f"seg_{idx:02d}.mp4"
-        if item[0] == "card":
-            _, dur, tag, title, sub, foot, is_hero = item
-            render_title_card(out_clip, dur, tag, title, sub, foot, is_hero=is_hero)
-            timeline_rows.append((elapsed, f"[Chuyển cảnh] {title.replace(chr(10), ' ')}"))
+        if item["kind"] == "card":
+            render_title_card(
+                out_clip,
+                duration=item["target_dur"],
+                voice_wav=item["voice_wav"],
+                voice_delay_s=item["voice_delay"],
+                tag=item["tag"],
+                title=item["title"],
+                subtitle=item["sub"],
+                footer=item["foot"],
+                is_hero=item["is_hero"],
+            )
+            dur = probe_duration(out_clip)
+            timeline_rows.append((elapsed, f"[Chuyển cảnh] {item['title'].replace(chr(10), ' ')}"))
             elapsed += dur
         else:
             clip_idx += 1
-            _, src, st, en, spd, wide, tag, title, sub, badge, note, _ = item
             render_scene_clip(
-                out_clip, src, st, en, spd, wide, tag, title, sub, badge, note,
+                out_clip,
+                src_video=item["src"],
+                start=item["start"],
+                end=item["end"],
+                target_dur=item["target_dur"],
+                wide=item["wide"],
+                act_tag=item["tag"],
+                title=item["title"],
+                takeaway=item["takeaway"],
+                step_label=item["step"],
+                voice_wav=item["voice_wav"],
+                voice_cues=item["voice_cues"],
+                voice_delay_s=item["voice_delay"],
                 progress_ratio=clip_idx / total_clips,
             )
             dur = probe_duration(out_clip)
-            timeline_rows.append((elapsed, title.replace("\n", " ")))
+            timeline_rows.append((elapsed, item["title"].replace("\n", " ")))
             elapsed += dur
         clip_paths.append(out_clip)
-        print(f"  Rendered {out_clip.name} ({idx + 1}/{len(raw_plan)}) @ {int(elapsed)//60:02d}:{int(elapsed)%60:02d}", flush=True)
+        print(f"  Rendered {out_clip.name} ({idx + 1}/{len(plan)}) @ {int(elapsed)//60:02d}:{int(elapsed)%60:02d}", flush=True)
 
-    concat_list = TEMP / "concat.txt"
+    concat_list = TEMP / "concat_narrated.txt"
     concat_list.write_text(
         "\n".join(f"file '{p.resolve()}'" for p in clip_paths) + "\n",
         encoding="utf-8",
     )
 
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
-    final_tmp = TEMP / "encore-demo-final.mp4"
+    final_tmp = TEMP / "encore-demo-narrated-final.mp4"
+    # Concatenate cleanly and apply studio broadcast loudness normalization to the full audio track.
     subprocess.run(
         [
             "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
             "-f", "concat", "-safe", "0", "-i", str(concat_list),
             "-c:v", "libx264", "-preset", "medium", "-crf", "22",
             "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+            "-af", "highpass=f=75,loudnorm=I=-16:TP=-1.5:LRA=11",
+            "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
             str(final_tmp),
         ],
         cwd=ROOT,
@@ -445,7 +667,6 @@ def main():
     size_mb = OUTPUT.stat().st_size / (1024 * 1024)
     print(f"\nDONE! Output: {OUTPUT} | Duration: {final_dur:.2f}s ({int(final_dur)//60}:{int(final_dur)%60:02d}) | Size: {size_mb:.2f} MB")
 
-    # Save exact timeline for docs/DEMO_SCRIPT.md
     lines = [
         f"{int(t)//60:02d}:{int(t)%60:02d}  {label}"
         for t, label in timeline_rows
