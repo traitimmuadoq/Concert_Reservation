@@ -40,6 +40,7 @@ class _EncoreAppState extends State<EncoreApp> {
         title: 'Encore · Đêm ngoài tần số',
         debugShowCheckedModeBanner: false,
         theme: buildTheme(),
+        scrollBehavior: const EncoreScrollBehavior(),
         locale: const Locale('vi'),
         supportedLocales: const [Locale('vi'), Locale('en')],
         // ignore: deprecated_member_use

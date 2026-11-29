@@ -67,6 +67,8 @@ class MapController extends ChangeNotifier {
   bool _disposed = false;
   final _zones = <SeatZone>{};
   final _statuses = <StatusFilter>{};
+  // Reuse a single derived count when both the legend and map need it.
+  int? _matchingCount;
 
   /// Pan/zoom repaints only the canvas; it doesn't rebuild the seat list.
   final viewChanges = ChangeNotifier();
@@ -150,7 +152,7 @@ class MapController extends ChangeNotifier {
   Size get viewport => _viewport;
   String? get focusedId => _focusedId;
   bool get hasFilters => _zones.isNotEmpty || _statuses.isNotEmpty;
-  int get matchingCount => seats.where(matches).length;
+  int get matchingCount => _matchingCount ??= seats.where(matches).length;
   double get relativeZoom => _scale / _minScale;
 
   Offset screenToWorld(Offset screen) => (screen - _offset) / _scale;
@@ -289,6 +291,12 @@ class MapController extends ChangeNotifier {
     _zones.clear();
     _statuses.clear();
     notifyListeners();
+  }
+
+  @override
+  void notifyListeners() {
+    _matchingCount = null;
+    super.notifyListeners();
   }
 
   /// Return the destination so the UI can animate rather than teleport.

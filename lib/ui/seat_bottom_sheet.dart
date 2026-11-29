@@ -26,6 +26,7 @@ class _SeatBottomSheetState extends State<SeatBottomSheet> {
   final _sheet = DraggableScrollableController();
   final _panelScroll = ScrollController();
   double _minimum = .22;
+  static const _settleDuration = Duration(milliseconds: 240);
 
   @override
   Widget build(BuildContext context) {
@@ -50,23 +51,35 @@ class _SeatBottomSheetState extends State<SeatBottomSheet> {
             minChildSize: min,
             maxChildSize: max,
             snap: true,
-            snapSizes: [min, max],
+            snapAnimationDuration: _settleDuration,
+            shouldCloseOnMinExtent: false,
             builder: (context, scroll) => _content(
               scroll,
               onToggle: () {
                 final target = _sheet.size > min + .05 ? min : max;
-                if (target == min && scroll.hasClients) scroll.jumpTo(0);
-                _sheet.animateTo(
-                  target,
-                  duration: const Duration(milliseconds: 280),
-                  curve: Curves.easeOutCubic,
-                );
+                _settle(scroll, target);
               },
             ),
           ),
         );
       },
     );
+  }
+
+  void _settle(ScrollController scroll, double target) {
+    if (!_sheet.isAttached) return;
+    if (target == _minimum && scroll.hasClients && scroll.offset != 0) {
+      scroll.jumpTo(0);
+    }
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _sheet.jumpTo(target);
+    } else {
+      _sheet.animateTo(
+        target,
+        duration: _settleDuration,
+        curve: Curves.easeOutCubic,
+      );
+    }
   }
 
   Widget _content(
@@ -194,16 +207,7 @@ class _SeatBottomSheetState extends State<SeatBottomSheet> {
                 ),
                 isThreeLine: !visible,
                 onTap: () {
-                  if (!sidePanel && _sheet.isAttached) {
-                    // Focusing after scrolling must restore the collapsed
-                    // summary, rather than leave a list item at the top.
-                    if (scroll.hasClients) scroll.jumpTo(0);
-                    _sheet.animateTo(
-                      _minimum,
-                      duration: const Duration(milliseconds: 280),
-                      curve: Curves.easeOutCubic,
-                    );
-                  }
+                  if (!sidePanel) _settle(scroll, _minimum);
                   widget.onFocus(seat);
                 },
                 trailing: IconButton(

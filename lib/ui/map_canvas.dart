@@ -24,7 +24,20 @@ class MapCanvas extends StatefulWidget {
 class _MapCanvasState extends State<MapCanvas> {
   late final VenuePainter _painter = VenuePainter(widget.controller);
   Offset _anchor = Offset.zero;
-  double _startScale = 1;
+  double _lastGestureScale = 1;
+  void _updateGesture(ScaleUpdateDetails details) {
+    final map = widget.controller;
+    final scale = details.scale;
+    if (scale <= 0 || !scale.isFinite) return;
+    map.transformAround(
+      worldAnchor: _anchor,
+      focalPoint: details.localFocalPoint,
+      scale: map.scale * scale / _lastGestureScale,
+    );
+    // Rebase after clamping so reversing direction responds immediately.
+    _anchor = map.screenToWorld(details.localFocalPoint);
+    _lastGestureScale = scale;
+  }
 
   void _tap(Offset point) {
     final result = widget.controller.tap(point);
@@ -95,13 +108,9 @@ class _MapCanvasState extends State<MapCanvas> {
                             // Stop an ongoing reset/focus animation before direct manipulation.
                             widget.onInteractionStart();
                             _anchor = c.screenToWorld(details.localFocalPoint);
-                            _startScale = c.scale;
+                            _lastGestureScale = 1;
                           },
-                          onScaleUpdate: (details) => c.transformAround(
-                            worldAnchor: _anchor,
-                            focalPoint: details.localFocalPoint,
-                            scale: _startScale * details.scale,
-                          ),
+                          onScaleUpdate: _updateGesture,
                           child: RepaintBoundary(
                             child: CustomPaint(
                               key: const Key('venue-canvas'),
@@ -136,16 +145,7 @@ class _MapCanvasState extends State<MapCanvas> {
                             ),
                             _tool(
                                 Icons.remove, 'Thu nhỏ', () => _zoom(1 / 1.5)),
-                            AnimatedBuilder(
-                              animation: c.viewChanges,
-                              builder: (context, _) => SizedBox(
-                                width: 37,
-                                child: Text(
-                                    '${c.relativeZoom.toStringAsFixed(1)}×',
-                                    textAlign: TextAlign.center,
-                                    style: monoStyle),
-                              ),
-                            ),
+                            _ZoomReadout(controller: c),
                             _tool(Icons.add, 'Phóng to', () => _zoom(1.5)),
                             const VerticalDivider(
                                 width: 1, indent: 8, endIndent: 8),
@@ -210,6 +210,58 @@ class _MapCanvasState extends State<MapCanvas> {
   @override
   void dispose() {
     _painter.disposeResources();
+    super.dispose();
+  }
+}
+
+class _ZoomReadout extends StatefulWidget {
+  const _ZoomReadout({required this.controller});
+  final MapController controller;
+
+  @override
+  State<_ZoomReadout> createState() => _ZoomReadoutState();
+}
+
+class _ZoomReadoutState extends State<_ZoomReadout> {
+  late int _tenths;
+
+  int get _current => (widget.controller.relativeZoom * 10).round();
+
+  @override
+  void initState() {
+    super.initState();
+    _tenths = _current;
+    widget.controller.viewChanges.addListener(_update);
+  }
+
+  @override
+  void didUpdateWidget(_ZoomReadout oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.controller != oldWidget.controller) {
+      oldWidget.controller.viewChanges.removeListener(_update);
+      widget.controller.viewChanges.addListener(_update);
+    }
+    _tenths = _current;
+  }
+
+  void _update() {
+    final tenths = _current;
+    if (tenths != _tenths) setState(() => _tenths = tenths);
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: 37,
+        child: Text(
+          '${(_tenths / 10).toStringAsFixed(1)}×',
+          textAlign: TextAlign.center,
+          style: monoStyle,
+        ),
+      );
+
+  @override
+  void dispose() {
+    widget.controller.viewChanges.removeListener(_update);
     super.dispose();
   }
 }

@@ -34,6 +34,11 @@ class _ConcertScreenState extends State<ConcertScreen>
 
   void _animateTo(double scale, Offset offset) {
     _animation.stop();
+    if (scale == _map.scale && (offset - _map.offset).distance < .01) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _map.setTransform(scale, offset);
+      return;
+    }
     _animationViewport = _map.viewport;
     _fromScale = _map.scale;
     _toScale = scale;
@@ -76,12 +81,14 @@ class _ConcertScreenState extends State<ConcertScreen>
                           bounds.maxWidth >= 600);
                   return AnimatedBuilder(
                     animation: _map,
-                    builder: (context, _) => Column(
+                    child: EventPoster(
+                      compact: compact,
+                      tight: bounds.maxHeight < 675,
+                      onTickets: () => showTickets(context, _map),
+                    ),
+                    builder: (context, poster) => Column(
                       children: [
-                        EventPoster(
-                            compact: compact,
-                            tight: bounds.maxHeight < 675,
-                            onTickets: () => showTickets(context, _map)),
+                        poster!,
                         FilterBar(controller: _map, onFocus: _focus),
                         Expanded(
                           child: wide

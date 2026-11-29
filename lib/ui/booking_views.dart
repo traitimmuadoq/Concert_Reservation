@@ -12,77 +12,139 @@ Future<void> showTickets(BuildContext context, MapController map) =>
       MaterialPageRoute(builder: (_) => _TicketWallet(map: map)),
     );
 
-Future<void> reviewBooking(BuildContext context, MapController map) async {
-  final approved = await Navigator.of(context).push<bool>(
-    MaterialPageRoute(builder: (_) => _ReviewBooking(map: map)),
-  );
-  if (approved != true || !context.mounted) return;
-  try {
-    final ticket = await map.confirmSelection();
-    if (ticket != null && context.mounted) {
-      await Navigator.of(context).push<void>(
-        MaterialPageRoute(
-            builder: (_) => _TicketWallet(map: map, newTicket: ticket)),
-      );
-    }
-  } catch (_) {
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-      content:
-          Text('Chưa lưu được vé. Các vị trí vẫn được giữ để bạn thử lại.'),
-    ));
-  }
-}
+Future<void> reviewBooking(BuildContext context, MapController map) =>
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => _ReviewBooking(map: map)),
+    );
 
-class _ReviewBooking extends StatelessWidget {
+class _ReviewBooking extends StatefulWidget {
   const _ReviewBooking({required this.map});
   final MapController map;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  State<_ReviewBooking> createState() => _ReviewBookingState();
+}
+
+class _ReviewBookingState extends State<_ReviewBooking> {
+  bool _submitting = false;
+  bool _failed = false;
+
+  Future<void> _confirm() async {
+    if (_submitting) return;
+    setState(() {
+      _submitting = true;
+      _failed = false;
+    });
+    LocalTicket? ticket;
+    try {
+      ticket = await widget.map.confirmSelection();
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _submitting = false;
+          _failed = true;
+        });
+      }
+      return;
+    }
+    if (!mounted) return;
+    if (ticket == null) {
+      setState(() => _submitting = false);
+      return;
+    }
+    final map = widget.map;
+    Navigator.of(context).pushReplacement<void, void>(
+      MaterialPageRoute(
+        builder: (_) => _TicketWallet(map: map, newTicket: ticket),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final map = widget.map;
+    final seats = map.selectedSeats;
+    return PopScope(
+      canPop: !_submitting,
+      child: Scaffold(
         backgroundColor: AppColors.background,
         appBar: AppBar(
-            title: const Text('Kiểm tra lựa chọn'),
-            backgroundColor: AppColors.background),
+          title: const Text('Kiểm tra lựa chọn'),
+          backgroundColor: AppColors.background,
+          automaticallyImplyLeading: !_submitting,
+        ),
         body: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              const _TicketHeader(),
-              const Divider(height: 1),
-              for (final seat in map.selectedSeats)
-                ListTile(
-                  dense: true,
-                  title: Text(seat.id, style: monoStyle.copyWith(fontSize: 14)),
-                  subtitle: Text(seat.zone.label),
-                  trailing: Text(money(seat.price), style: monoStyle),
+          child: CustomScrollView(
+            slivers: [
+              const SliverPadding(
+                padding: EdgeInsets.fromLTRB(16, 16, 16, 0),
+                sliver: SliverToBoxAdapter(child: _TicketHeader()),
+              ),
+              SliverPadding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                sliver: SliverList.builder(
+                  itemCount: seats.length,
+                  itemBuilder: (_, index) {
+                    final seat = seats[index];
+                    return ListTile(
+                      dense: true,
+                      title: Text(seat.id,
+                          style: monoStyle.copyWith(fontSize: 14)),
+                      subtitle: Text(seat.zone.label),
+                      trailing: Text(money(seat.price), style: monoStyle),
+                    );
+                  },
                 ),
-              const Divider(height: 1),
-              ListTile(
-                title: const Text('Tổng giá vé mẫu'),
-                trailing: Text(money(map.total),
-                    style: monoStyle.copyWith(fontSize: 15)),
               ),
-              const Padding(
-                padding: EdgeInsets.fromLTRB(0, 12, 0, 18),
-                child: Text(
-                    'Vé mẫu được lưu trên thiết bị. Không thu tiền và không dùng để vào cửa.'),
-              ),
-              FilledButton(
-                key: const Key('confirm-booking'),
-                onPressed: () => Navigator.pop(context, true),
-                child: const Text('Xác nhận vé mẫu'),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                sliver: SliverToBoxAdapter(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Divider(height: 1),
+                      ListTile(
+                        title: const Text('Tổng giá vé mẫu'),
+                        trailing: Text(money(map.total),
+                            style: monoStyle.copyWith(fontSize: 15)),
+                      ),
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(0, 12, 0, 18),
+                        child: Text(
+                            'Vé mẫu được lưu trên thiết bị. Không thu tiền và không dùng để vào cửa.'),
+                      ),
+                      if (_failed)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: Text(
+                            'Chưa lưu được vé. Các vị trí vẫn được giữ để bạn thử lại.',
+                            style: TextStyle(
+                                color: Theme.of(context).colorScheme.error),
+                          ),
+                        ),
+                      FilledButton(
+                        key: const Key('confirm-booking'),
+                        onPressed: _submitting ? null : _confirm,
+                        child:
+                            Text(_submitting ? 'Đang lưu…' : 'Xác nhận vé mẫu'),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ],
           ),
         ),
-      );
+      ),
+    );
+  }
 }
 
 class _TicketWallet extends StatelessWidget {
   const _TicketWallet({required this.map, this.newTicket});
   final MapController map;
   final LocalTicket? newTicket;
+  static final _dateFormat = DateFormat('dd.MM.yyyy HH:mm');
 
   @override
   Widget build(BuildContext context) {
@@ -98,6 +160,8 @@ class _TicketWallet extends StatelessWidget {
             : ListView.separated(
                 padding: const EdgeInsets.all(16),
                 itemCount: tickets.length,
+                // A receipt never keeps state outside the visible sliver.
+                addAutomaticKeepAlives: false,
                 separatorBuilder: (_, __) => const SizedBox(height: 16),
                 itemBuilder: (context, index) {
                   final ticket = tickets[index];
@@ -158,7 +222,7 @@ class _TicketWallet extends StatelessWidget {
                               ),
                               const SizedBox(height: 12),
                               Text(
-                                'Vé mẫu · ${DateFormat('dd.MM.yyyy HH:mm').format(ticket.createdAt.toLocal())}',
+                                'Vé mẫu · ${_dateFormat.format(ticket.createdAt.toLocal())}',
                                 style: Theme.of(context).textTheme.bodySmall,
                               ),
                             ],
@@ -216,9 +280,13 @@ class TicketPerforation extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final middle = size.height / 2;
     final dash = Paint()..color = ink;
+    final perforation = Path();
     for (double x = 10; x < size.width - 10; x += 7) {
-      canvas.drawLine(Offset(x, middle), Offset(x + 3, middle), dash);
+      perforation
+        ..moveTo(x, middle)
+        ..lineTo(x + 3, middle);
     }
+    canvas.drawPath(perforation, dash..style = PaintingStyle.stroke);
     final punch = Paint()..color = notch;
     canvas.drawCircle(Offset(0, middle), 6, punch);
     canvas.drawCircle(Offset(size.width, middle), 6, punch);

@@ -29,6 +29,19 @@ const monoStyle = TextStyle(
   letterSpacing: .35,
 );
 
+/// Keep type and ticket geometry intact at both ends of every scroll view.
+class EncoreScrollBehavior extends MaterialScrollBehavior {
+  const EncoreScrollBehavior();
+
+  @override
+  Widget buildOverscrollIndicator(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) =>
+      child;
+}
+
 ThemeData buildTheme() {
   const corners = RoundedRectangleBorder();
   return ThemeData(
