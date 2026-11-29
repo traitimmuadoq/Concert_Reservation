@@ -7,6 +7,7 @@ import 'package:flutter/painting.dart';
 import '../data/booking_store.dart';
 import '../data/mock_venue.dart';
 import '../data/seat.dart';
+import '../data/sightline.dart';
 
 enum StatusFilter {
   available('Còn trống'),
@@ -20,17 +21,22 @@ enum StatusFilter {
 
 enum TapResult { selected, removed, booked, locked, filtered, empty, saving }
 
+enum SeatFeedbackKind { selected, removed, rejected, focused }
+
 class MapController extends ChangeNotifier {
   MapController({
     List<Seat>? seats,
     BookingStore? store,
     BookingSnapshot saved = const BookingSnapshot(),
+    DateTime Function()? clock,
   })  : seats = List.unmodifiable(seats ?? MockVenue.generate()),
-        _store = store {
+        _store = store,
+        _clock = clock ?? DateTime.now {
     for (final seat in this.seats) {
       _byId[seat.id] = seat;
-      // Index every occupied cell, including a small hit-test tolerance.
-      final bounds = seat.rect.inflate(hitTolerance);
+      _sightlines[seat.id] = SightlineAnalyzer.evaluate(seat);
+      // Index every occupied cell including max screen-aware hit tolerance.
+      final bounds = seat.rect.inflate(maxHitTolerance);
       for (var x = (bounds.left / cellSize).floor();
           x <= (bounds.right / cellSize).floor();
           x++) {
@@ -45,30 +51,47 @@ class MapController extends ChangeNotifier {
       _tickets.add(ticket);
       _bookedHere.addAll(ticket.seatIds);
     }
-    for (final id in saved.draft) {
-      final seat = _byId[id];
-      if (seat != null && statusOf(seat) == SeatStatus.available) {
-        _selected.add(id);
+    final now = _clock();
+    final holdValid =
+        saved.holdExpiresAt == null || saved.holdExpiresAt!.isAfter(now);
+    if (holdValid) {
+      for (final id in saved.draft) {
+        final seat = _byId[id];
+        if (seat != null && statusOf(seat) == SeatStatus.available) {
+          _selected.add(id);
+        }
+      }
+      if (_selected.isNotEmpty) {
+        _holdExpiresAt = saved.holdExpiresAt ?? now.add(holdDuration);
       }
     }
   }
 
   static const cellSize = 64.0;
   static const hitTolerance = 3.0;
+
+  /// Strictly smaller than half the vertical row gap (4.5) and horizontal gap (7.5)
+  /// so inflated seat boxes never overlap adjacent seats.
+  static const maxHitTolerance = 4.2;
+  static const holdDuration = Duration(minutes: 5);
+
   final List<Seat> seats;
   final _byId = <String, Seat>{};
+  final _sightlines = <String, SightlineProfile>{};
   final _grid = <(int, int), List<Seat>>{};
   final _selected = <String>{};
   final _bookedHere = <String>{};
   final _tickets = <LocalTicket>[];
   final BookingStore? _store;
+  final DateTime Function() _clock;
   Future<void> _writes = Future.value();
   bool _saving = false;
   bool _disposed = false;
   final _zones = <SeatZone>{};
   final _statuses = <StatusFilter>{};
-  // Reuse a single derived count when both the legend and map need it.
   int? _matchingCount;
+  bool _showHeatmap = false;
+  DateTime? _holdExpiresAt;
 
   /// Pan/zoom repaints only the canvas; it doesn't rebuild the seat list.
   final viewChanges = ChangeNotifier();
@@ -77,15 +100,75 @@ class MapController extends ChangeNotifier {
   double _minScale = 1;
   Offset _offset = Offset.zero;
   String? _focusedId;
+  String? _feedbackSeatId;
+  SeatFeedbackKind? _feedbackKind;
+  int _feedbackSerial = 0;
+
   // Zero means "use this viewport's collapsed height" on the first layout.
   double sheetExtent = 0;
 
   Set<String> get selectedIds => Set.unmodifiable(_selected);
   bool isSelected(Seat seat) => _selected.contains(seat.id);
   bool get saving => _saving;
+  bool get showHeatmap => _showHeatmap;
   List<LocalTicket> get tickets => List.unmodifiable(_tickets);
+  DateTime? get holdExpiresAt => _selected.isEmpty ? null : _holdExpiresAt;
+  String? get feedbackSeatId => _feedbackSeatId;
+  SeatFeedbackKind? get feedbackKind => _feedbackKind;
+  int get feedbackSerial => _feedbackSerial;
+
+  Duration? get remainingHold {
+    final expiry = holdExpiresAt;
+    if (expiry == null) return null;
+    final remaining = expiry.difference(_clock());
+    return remaining.isNegative ? Duration.zero : remaining;
+  }
+
+  Seat? seatById(String id) => _byId[id];
+
+  SightlineProfile sightlineOf(Seat seat) =>
+      _sightlines[seat.id] ?? SightlineAnalyzer.evaluate(seat);
+
   SeatStatus statusOf(Seat seat) =>
       _bookedHere.contains(seat.id) ? SeatStatus.booked : seat.status;
+
+  int availableCountIn(SeatZone zone) {
+    var count = 0;
+    for (final seat in seats) {
+      if (seat.zone == zone &&
+          statusOf(seat) == SeatStatus.available &&
+          !_selected.contains(seat.id)) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  int totalCountIn(SeatZone zone) {
+    var count = 0;
+    for (final seat in seats) {
+      if (seat.zone == zone) count++;
+    }
+    return count;
+  }
+
+  void toggleHeatmap() {
+    _showHeatmap = !_showHeatmap;
+    notifyListeners();
+  }
+
+  /// Navigates horizontally to an adjacent seat in the same zone and row (for 3D hop).
+  Seat? adjacentSeat(Seat current, int deltaCol) {
+    final rowSeats = seats
+        .where((s) => s.zone == current.zone && s.row == current.row)
+        .toList()
+      ..sort((a, b) => a.col.compareTo(b.col));
+    final idx = rowSeats.indexWhere((s) => s.id == current.id);
+    if (idx == -1) return null;
+    final nextIdx = idx + deltaCol;
+    if (nextIdx < 0 || nextIdx >= rowSeats.length) return null;
+    return rowSeats[nextIdx];
+  }
 
   List<Seat> searchByCode(String query) {
     String normalize(String value) =>
@@ -106,6 +189,58 @@ class MapController extends ChangeNotifier {
     return matches;
   }
 
+  SeatGroupRecommendation? recommendGroup({
+    required int count,
+    SeatZone? preferredZone,
+    SeatRecommendationMode mode = SeatRecommendationMode.bestView,
+  }) =>
+      SmartSeatFinder.findBestGroup(
+        allSeats: seats,
+        isAvailable: (seat) => statusOf(seat) == SeatStatus.available,
+        profileOf: sightlineOf,
+        count: count,
+        preferredZone: preferredZone,
+        mode: mode,
+      );
+
+  /// Replaces or adds a recommended group into the active selection.
+  List<Seat> applyRecommendation(
+    SeatGroupRecommendation recommendation, {
+    bool replaceSelection = true,
+  }) {
+    if (_saving) return const [];
+    if (replaceSelection) _selected.clear();
+    final added = <Seat>[];
+    for (final seat in recommendation.seats) {
+      if (statusOf(seat) == SeatStatus.available) {
+        _selected.add(seat.id);
+        added.add(seat);
+      }
+    }
+    if (added.isNotEmpty) {
+      _focusedId = added[added.length ~/ 2].id;
+      _ensureHoldWindow();
+      _emitFeedback(_focusedId!, SeatFeedbackKind.selected);
+      _saveDraft();
+      notifyListeners();
+    }
+    return added;
+  }
+
+  void _ensureHoldWindow() {
+    if (_selected.isEmpty) {
+      _holdExpiresAt = null;
+      return;
+    }
+    _holdExpiresAt ??= _clock().add(holdDuration);
+  }
+
+  void _emitFeedback(String seatId, SeatFeedbackKind kind) {
+    _feedbackSeatId = seatId;
+    _feedbackKind = kind;
+    _feedbackSerial++;
+  }
+
   Future<void> _write(BookingSnapshot snapshot) {
     final store = _store;
     if (store == null) return Future.value();
@@ -116,8 +251,27 @@ class MapController extends ChangeNotifier {
 
   void _saveDraft() {
     unawaited(
-        _write(BookingSnapshot(draft: _selected.toList(), tickets: tickets))
-            .then<void>((_) {}, onError: (Object _, StackTrace __) {}));
+      _write(
+        BookingSnapshot(
+          draft: _selected.toList(),
+          tickets: tickets,
+          holdExpiresAt: _holdExpiresAt,
+        ),
+      ).then<void>((_) {}, onError: (Object _, StackTrace __) {}),
+    );
+  }
+
+  /// Releases draft seats if the 5-minute hold countdown has expired.
+  bool releaseExpiredHold() {
+    if (_saving || _selected.isEmpty) return false;
+    final rem = remainingHold;
+    if (rem == null || rem > Duration.zero) return false;
+    _selected.clear();
+    _focusedId = null;
+    _holdExpiresAt = null;
+    _saveDraft();
+    notifyListeners();
+    return true;
   }
 
   Future<LocalTicket?> confirmSelection() async {
@@ -125,15 +279,56 @@ class MapController extends ChangeNotifier {
     _saving = true;
     notifyListeners();
     try {
-      final now = DateTime.now();
-      final nextNumber = (_tickets.length + 1).toString().padLeft(3, '0');
+      final now = _clock();
+      final nextNumber = (_nextTicketSequence()).toString().padLeft(3, '0');
       final ticket = LocalTicket('OUT-$nextNumber', now, _selected, total);
       await _write(BookingSnapshot(tickets: [..._tickets, ticket]));
       _tickets.add(ticket);
       _bookedHere.addAll(ticket.seatIds);
       _selected.clear();
       _focusedId = null;
+      _holdExpiresAt = null;
       return ticket;
+    } finally {
+      _saving = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  int _nextTicketSequence() {
+    var highest = _tickets.length;
+    for (final t in _tickets) {
+      final match = RegExp(r'(\d+)$').firstMatch(t.code);
+      if (match != null) {
+        final parsed = int.tryParse(match.group(1)!) ?? 0;
+        if (parsed > highest) highest = parsed;
+      }
+    }
+    return highest + 1;
+  }
+
+  /// Cancels a demo ticket stored on device and returns its seats to available.
+  Future<bool> cancelTicket(String code) async {
+    if (_saving) return false;
+    final idx = _tickets.indexWhere((t) => t.code == code);
+    if (idx == -1) return false;
+    _saving = true;
+    notifyListeners();
+    try {
+      final nextTickets = List<LocalTicket>.of(_tickets)..removeAt(idx);
+      await _write(
+        BookingSnapshot(
+          draft: _selected.toList(),
+          tickets: nextTickets,
+          holdExpiresAt: _holdExpiresAt,
+        ),
+      );
+      final removed = _tickets.removeAt(idx);
+      for (final id in removed.seatIds) {
+        final stillOwned = _tickets.any((t) => t.seatIds.contains(id));
+        if (!stillOwned) _bookedHere.remove(id);
+      }
+      return true;
     } finally {
       _saving = false;
       if (!_disposed) notifyListeners();
@@ -227,10 +422,12 @@ class MapController extends ChangeNotifier {
     for (final seat in candidates) {
       if (seat.rect.contains(world)) return seat;
     }
+    final tolerance =
+        (6.0 / math.max(_scale, 0.25)).clamp(hitTolerance, maxHitTolerance);
     Seat? nearest;
     var distance = double.infinity;
     for (final seat in candidates) {
-      if (!seat.rect.inflate(hitTolerance).contains(world)) continue;
+      if (!seat.rect.inflate(tolerance).contains(world)) continue;
       final d = (seat.rect.center - world).distanceSquared;
       if (d < distance) {
         distance = d;
@@ -243,9 +440,28 @@ class MapController extends ChangeNotifier {
   TapResult tap(Offset screen) {
     final seat = hitTest(screen);
     if (seat == null) return TapResult.empty;
-    if (!matches(seat)) return TapResult.filtered;
-    if (statusOf(seat) == SeatStatus.booked) return TapResult.booked;
-    if (statusOf(seat) == SeatStatus.locked) return TapResult.locked;
+    if (!matches(seat)) {
+      _emitFeedback(seat.id, SeatFeedbackKind.rejected);
+      viewChanges.notifyListeners();
+      return TapResult.filtered;
+    }
+    return toggleSeatById(seat.id);
+  }
+
+  /// Selects or deselects a seat directly by ID (used by both 2D tap and 3D POV).
+  TapResult toggleSeatById(String id) {
+    final seat = _byId[id];
+    if (seat == null) return TapResult.empty;
+    if (statusOf(seat) == SeatStatus.booked) {
+      _emitFeedback(seat.id, SeatFeedbackKind.rejected);
+      viewChanges.notifyListeners();
+      return TapResult.booked;
+    }
+    if (statusOf(seat) == SeatStatus.locked) {
+      _emitFeedback(seat.id, SeatFeedbackKind.rejected);
+      viewChanges.notifyListeners();
+      return TapResult.locked;
+    }
     if (_saving) return TapResult.saving;
     if (_selected.contains(seat.id)) {
       remove(seat.id);
@@ -253,6 +469,8 @@ class MapController extends ChangeNotifier {
     }
     _selected.add(seat.id);
     _focusedId = seat.id;
+    _ensureHoldWindow();
+    _emitFeedback(seat.id, SeatFeedbackKind.selected);
     _saveDraft();
     notifyListeners();
     return TapResult.selected;
@@ -261,8 +479,38 @@ class MapController extends ChangeNotifier {
   void remove(String id) {
     if (_saving || !_selected.remove(id)) return;
     if (_focusedId == id) _focusedId = null;
+    if (_selected.isEmpty) _holdExpiresAt = null;
+    _emitFeedback(id, SeatFeedbackKind.removed);
     _saveDraft();
     notifyListeners();
+  }
+
+  /// Restores previously removed seats (Undo support).
+  void restoreSeats(Iterable<String> ids) {
+    if (_saving) return;
+    var changed = false;
+    for (final id in ids) {
+      final seat = _byId[id];
+      if (seat != null && statusOf(seat) == SeatStatus.available) {
+        changed = _selected.add(id) || changed;
+      }
+    }
+    if (!changed) return;
+    _ensureHoldWindow();
+    _saveDraft();
+    notifyListeners();
+  }
+
+  /// Clears all selected seats and returns the removed IDs so UI can offer Undo.
+  List<String> clearSelection() {
+    if (_saving || _selected.isEmpty) return const [];
+    final removed = _selected.toList(growable: false);
+    _selected.clear();
+    _focusedId = null;
+    _holdExpiresAt = null;
+    _saveDraft();
+    notifyListeners();
+    return removed;
   }
 
   bool matches(Seat seat) {
@@ -303,6 +551,7 @@ class MapController extends ChangeNotifier {
   ({double scale, Offset offset}) focusTarget(String id) {
     final seat = _byId[id]!;
     _focusedId = id;
+    _emitFeedback(id, SeatFeedbackKind.focused);
     notifyListeners();
     final targetScale =
         math.max(_scale, _minScale * 3).clamp(_minScale, maxScale).toDouble();

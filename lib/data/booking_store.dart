@@ -37,10 +37,15 @@ class LocalTicket {
 }
 
 class BookingSnapshot {
-  const BookingSnapshot({this.draft = const [], this.tickets = const []});
+  const BookingSnapshot({
+    this.draft = const [],
+    this.tickets = const [],
+    this.holdExpiresAt,
+  });
 
   final List<String> draft;
   final List<LocalTicket> tickets;
+  final DateTime? holdExpiresAt;
 
   static BookingSnapshot decode(String? raw) {
     if (raw == null) return const BookingSnapshot();
@@ -49,11 +54,14 @@ class BookingSnapshot {
       if (value case {'version': 1}) {
         final draft = value['draft'];
         final tickets = value['tickets'];
+        final rawHold = value['holdExpiresAt'];
         return BookingSnapshot(
           draft: draft is List ? draft.whereType<String>().toList() : [],
           tickets: tickets is List
               ? tickets.map(LocalTicket.fromJson).nonNulls.toList()
               : [],
+          holdExpiresAt:
+              rawHold is String ? DateTime.tryParse(rawHold) : null,
         );
       }
     } on FormatException {
@@ -66,6 +74,8 @@ class BookingSnapshot {
         'version': 1,
         'draft': draft,
         'tickets': tickets.map((ticket) => ticket.toJson()).toList(),
+        if (holdExpiresAt != null)
+          'holdExpiresAt': holdExpiresAt!.toIso8601String(),
       });
 }
 
