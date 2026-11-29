@@ -4,7 +4,7 @@ Encore trình bày đêm nhạc hư cấu **Đêm ngoài tần số** qua một 
 
 Giao diện lấy cảm hứng từ bố cục bất đối xứng và nhịp hình học của áp phích hòa nhạc Thụy Sĩ. Khi chuyển sang chế độ 3D, không gian tự "tắt đèn" từ giấy ngà sang nền sân khấu tối với điểm nhấn xanh chanh `#D9FA47`, cho phép người đặt vé hình dung trực quan sân khấu, màn LED chuyển động, giàn đèn và khán giả xung quanh trước khi xác nhận. Chi tiết thiết kế nằm trong [ghi chú thiết kế](docs/DESIGN_NOTES.md) và [nhật ký QA thực tế](docs/QA_LOG.md).
 
-[Tải video demo 1 phút 52 giây](https://raw.githubusercontent.com/traitimmuadoq/Concert_Reservation/main/docs/demo/encore-demo.mp4) · [Mốc thời gian các thao tác](docs/DEMO_SCRIPT.md) · [Đối chiếu tiêu chí & kết quả kiểm thử](VALIDATION.md) · [Nhật ký QA](docs/QA_LOG.md)
+[Tải video demo 4 phút 45 giây](https://raw.githubusercontent.com/traitimmuadoq/Concert_Reservation/main/docs/demo/encore-demo.mp4) · [Mốc thời gian các thao tác](docs/DEMO_SCRIPT.md) · [Đối chiếu tiêu chí & kết quả kiểm thử](VALIDATION.md) · [Nhật ký QA](docs/QA_LOG.md)
 
 ## Chạy dự án
 
